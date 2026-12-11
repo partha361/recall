@@ -85,9 +85,26 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 10px;
     }
     .panel-title { font-size: 1rem; font-weight: 700; margin: 0; color: var(--primary); }
+
+    .count-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .count-pill {
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .pill-selected { background: #fff5f5; border-color: #fca5a5; color: var(--primary); }
+    .pill-matched { background: #dcfce7; border-color: #86efac; color: #166534; }
+    .pill-unmatched { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
 
     /* Scanner Box */
     .scan-controls {
@@ -95,6 +112,7 @@
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) auto;
       gap: 10px;
       align-items: end;
+      margin-top: 10px;
     }
     .scan-controls label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
     .scan-controls input {
@@ -144,37 +162,6 @@
       gap: 8px;
       padding: 4px 0;
       border-bottom: 1px solid #f1f5f9;
-    }
-
-    /* Separate Product Selection Strip */
-    .selected-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      max-height: 150px;
-      overflow-y: auto;
-    }
-    .sel-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--selected-bg);
-      border: 1px solid var(--selected-border);
-      border-radius: 6px;
-      padding: 5px 9px;
-      font-size: 0.8rem;
-    }
-    .sel-chip.verified {
-      background: #dcfce7;
-      border-color: #16a34a;
-    }
-    .sel-chip button {
-      background: none;
-      border: none;
-      color: var(--primary);
-      font-weight: 700;
-      cursor: pointer;
-      padding: 0 2px;
     }
 
     .top-bar {
@@ -290,7 +277,7 @@
       height: 22px;
       accent-color: var(--primary);
       cursor: pointer;
-      z-2;
+      z-index: 2;
     }
     .badge-recall-flag {
       position: absolute;
@@ -357,17 +344,20 @@
   </header>
 
   <div class="container">
-    <!-- Separate Product Selection Box -->
+    <!-- Product Selection Counting Only (No Item List/Chips) -->
     <div class="panel">
       <div class="panel-header">
-        <h2 class="panel-title" id="selectionPanelTitle">Product Selection (0 selected | 0 scanned/matched)</h2>
+        <h2 class="panel-title">Product Selection Count</h2>
         <div class="action-btns">
           <button class="btn btn-clear" id="clearSelectionBtn">Clear Selection</button>
           <button class="btn btn-export" id="exportExcelBtn" disabled>Download Selected Excel + Images</button>
         </div>
       </div>
-      <div class="selected-chips" id="selectedChips">
-        <span class="meta">No products selected yet. Select recall products below to build your transfer list.</span>
+      <div class="count-pills">
+        <div class="count-pill pill-selected">Selected Products: <span id="selCountNum">0</span></div>
+        <div class="count-pill pill-matched">Matched (Scanned): <span id="matchedCountNum">0</span></div>
+        <div class="count-pill pill-unmatched">Not Matched / Pending Scan: <span id="notMatchedCountNum">0</span></div>
+        <div class="count-pill">Selected Weight: <span id="selWeightNum">0.000</span> g</div>
       </div>
     </div>
 
@@ -461,6 +451,7 @@
     let filteredRecords = [];
     let selectedIds = new Set();
     let scannedMatchedIds = new Set();
+    let scanNotMatchedCount = 0;
     let scanHistory = [];
     let activeView = 'stock_all';
     let renderLimit = 60;
@@ -486,10 +477,8 @@
       wrap.appendChild(msg);
     }
 
-    // Download two-sheet Excel template (stock + recall)
     document.getElementById('downloadTemplateBtn').addEventListener('click', function() {
       const wb = XLSX.utils.book_new();
-
       const stockTemplateRows = [
         {
           'Location Code': 'MAI',
@@ -502,21 +491,8 @@
           'Product Category': 'C',
           'Product Pricing Type': 'PLAIN',
           'design': 'Images'
-        },
-        {
-          'Location Code': 'MAI',
-          'Item Code': '512757SIOAEB08',
-          'LOT Number': '2BA411749',
-          'Gross Weight': 7.656,
-          'Unit Weight': 7.656,
-          'Quantity': 1,
-          'Actual Quantity': 1,
-          'Product Category': 'S',
-          'Product Pricing Type': 'STUD',
-          'design': 'Images'
         }
       ];
-
       const recallTemplateRows = [
         {
           'Location Code': 'MAI',
@@ -531,12 +507,8 @@
           'design': 'Images'
         }
       ];
-
-      const wsStock = XLSX.utils.json_to_sheet(stockTemplateRows);
-      const wsRecall = XLSX.utils.json_to_sheet(recallTemplateRows);
-
-      XLSX.utils.book_append_sheet(wb, wsStock, 'stock');
-      XLSX.utils.book_append_sheet(wb, wsRecall, 'recall');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stockTemplateRows), 'stock');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(recallTemplateRows), 'recall');
       XLSX.writeFile(wb, 'Recall_Upload_Template.xlsx');
     });
 
@@ -564,6 +536,7 @@
         stockRecords = [];
         selectedIds.clear();
         scannedMatchedIds.clear();
+        scanNotMatchedCount = 0;
         scanHistory = [];
         let uid = 1;
 
@@ -685,30 +658,18 @@
       }
     }
 
+    // Counting only: no item chips rendered
     function updateSelectionUI() {
       const chosen = stockRecords.filter(r => selectedIds.has(r.id));
       const totalWt = chosen.reduce((sum, r) => sum + r.unitWt, 0).toFixed(3);
       const verifiedCount = chosen.filter(r => scannedMatchedIds.has(r.id)).length;
+      const notMatchedTotal = Math.max(0, chosen.length - verifiedCount) + scanNotMatchedCount;
 
-      document.getElementById('selectionPanelTitle').textContent =
-        `Product Selection (${chosen.length} selected | ${verifiedCount} scanned/matched | ${totalWt} g)`;
+      document.getElementById('selCountNum').textContent = chosen.length;
+      document.getElementById('matchedCountNum').textContent = verifiedCount;
+      document.getElementById('notMatchedCountNum').textContent = notMatchedTotal;
+      document.getElementById('selWeightNum').textContent = totalWt;
       document.getElementById('exportExcelBtn').disabled = chosen.length === 0;
-
-      const chipsEl = document.getElementById('selectedChips');
-      if (chosen.length === 0) {
-        chipsEl.innerHTML = '<span class="meta">No products selected yet. Select recall products below to build your transfer list.</span>';
-        return;
-      }
-
-      chipsEl.innerHTML = chosen.map(item => {
-        const isVerified = scannedMatchedIds.has(item.id);
-        return `
-          <div class="sel-chip ${isVerified ? 'verified' : ''}">
-            <span><strong>${item.itemCode}</strong> | LOT: <strong>${item.lot}</strong> (${item.unitWt.toFixed(3)}g)${isVerified ? ' [MATCHED]' : ''}</span>
-            <button title="Remove" onclick="toggleSelect(${item.id}, event)">×</button>
-          </div>
-        `;
-      }).join('');
     }
 
     function runScanCrossCheck(clearInputsAfter = false) {
@@ -756,20 +717,22 @@
         scannedMatchedIds.add(exactSelectedMatch.id);
         boxClass = 'scan-matched';
         logTag = 'MATCHED';
-        statusText = `MATCHED: Item ${exactSelectedMatch.itemCode} | LOT ${exactSelectedMatch.lot} matches your selected recall list (${exactSelectedMatch.unitWt.toFixed(3)} g).`;
+        statusText = `MATCHED: Item ${exactSelectedMatch.itemCode} | LOT ${exactSelectedMatch.lot} matches your selected products (${exactSelectedMatch.unitWt.toFixed(3)} g).`;
       } else if (sameCodeDiffLotInSelected.length > 0 || recallUnselectedMatch) {
+        scanNotMatchedCount += 1;
         const validLots = sameCodeDiffLotInSelected.map(x => x.lot).join(', ');
         boxClass = 'scan-wrong';
-        logTag = 'WRONG PRODUCT CHOSEN';
+        logTag = 'NOT MATCHED (WRONG LOT/SELECTION)';
         if (sameCodeDiffLotInSelected.length > 0) {
-          statusText = `WRONG PRODUCT CHOSEN: Item ${rawCode} is selected with LOT [${validLots}], NOT LOT [${rawLot || 'none'}]. Check the LOT number before transfer!`;
+          statusText = `NOT MATCHED — WRONG LOT CHOSEN: Item ${rawCode} is selected with LOT [${validLots}], NOT LOT [${rawLot}].`;
         } else {
-          statusText = `WRONG PRODUCT CHOSEN: Item ${rawCode} / LOT ${rawLot} is in recall data, but is NOT in your currently selected products.`;
+          statusText = `NOT MATCHED: Item ${rawCode} / LOT ${rawLot} is not in your currently selected products.`;
         }
       } else {
+        scanNotMatchedCount += 1;
         boxClass = 'scan-not-matched';
         logTag = 'NOT MATCHED';
-        statusText = `NOT MATCHED: Item ${rawCode}${rawLot ? ' | LOT ' + rawLot : ''} does not match any selected product.`;
+        statusText = `NOT MATCHED: Item ${rawCode}${rawLot ? ' | LOT ' + rawLot : ''} is not in your selected products.`;
       }
 
       resultBox.className = `scan-result ${boxClass}`;
@@ -875,7 +838,7 @@
       sheet.columns = [
         { header: 'S.No', key: 'sno', width: 7 },
         { header: 'Recall Status', key: 'status', width: 14 },
-        { header: 'Scan Verified', key: 'verified', width: 14 },
+        { header: 'Scan Status', key: 'verified', width: 15 },
         { header: 'Location Code', key: 'location', width: 14 },
         { header: 'Item Code', key: 'itemCode', width: 18 },
         { header: 'LOT Number', key: 'lot', width: 14 },
@@ -895,7 +858,7 @@
         const row = sheet.addRow({
           sno: i + 1,
           status: item.statusLabel,
-          verified: scannedMatchedIds.has(item.id) ? 'MATCHED' : 'PENDING',
+          verified: scannedMatchedIds.has(item.id) ? 'MATCHED' : 'NOT MATCHED',
           location: item.location,
           itemCode: item.itemCode,
           lot: item.lot,
@@ -953,8 +916,10 @@
 
     document.getElementById('clearScanLogBtn').addEventListener('click', () => {
       scanHistory = [];
+      scanNotMatchedCount = 0;
       document.getElementById('scanResultBox').style.display = 'none';
       renderScanLog();
+      updateSelectionUI();
     });
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -976,6 +941,7 @@
     document.getElementById('clearSelectionBtn').addEventListener('click', () => {
       selectedIds.clear();
       scannedMatchedIds.clear();
+      scanNotMatchedCount = 0;
       updateSelectionUI();
       applyFilters();
     });
