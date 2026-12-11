@@ -341,7 +341,7 @@
     <!-- Separate Product Selection Box -->
     <div class="panel">
       <div class="panel-header">
-        <h2 class="panel-title" id="selectionPanelTitle">Product Selection (0 selected | 0 scanned/verified)</h2>
+        <h2 class="panel-title" id="selectionPanelTitle">Product Selection (0 selected | 0 scanned/matched)</h2>
         <div class="action-btns">
           <button class="btn btn-clear" id="clearSelectionBtn">Clear Selection</button>
           <button class="btn btn-export" id="exportExcelBtn" disabled>Download Selected Excel + Images</button>
@@ -638,8 +638,7 @@
       }).join('');
     }
 
-    // Cross-Check Scanned Item Code + LOT Number against Selected Recall Products
-    function runScanCrossCheck() {
+    function runScanCrossCheck(clearInputsAfter = false) {
       const itemInputEl = document.getElementById('scanItemCode');
       const lotInputEl = document.getElementById('scanLotNumber');
       const resultBox = document.getElementById('scanResultBox');
@@ -647,7 +646,6 @@
       let rawCode = itemInputEl.value.trim().toUpperCase();
       let rawLot = lotInputEl.value.trim().toUpperCase();
 
-      // Support single-box scan strings like "500357SDAAAA2A 2JA000116" or "500357SDAAAA2A|2JA000116"
       if (!rawLot && rawCode) {
         const parts = rawCode.split(/[\s,|/]+/).filter(Boolean);
         if (parts.length >= 2) {
@@ -667,12 +665,10 @@
         r => r.itemCode.toUpperCase() === rawCode && (!rawLot || r.lot.toUpperCase() === rawLot)
       );
 
-      // If LOT was provided, check whether Item Code is selected under a DIFFERENT LOT
       const sameCodeDiffLotInSelected = rawLot
         ? selectedItems.filter(r => r.itemCode.toUpperCase() === rawCode && r.lot.toUpperCase() !== rawLot)
         : [];
 
-      // Also check if Item Code + LOT exists in recall/stock outside current selection
       const recallUnselectedMatch = stockRecords.find(
         r => r.isRecall && !selectedIds.has(r.id) &&
              r.itemCode.toUpperCase() === rawCode &&
@@ -714,6 +710,12 @@
       });
       renderScanLog();
       updateSelectionUI();
+
+      if (clearInputsAfter) {
+        itemInputEl.value = '';
+        lotInputEl.value = '';
+        itemInputEl.focus();
+      }
     }
 
     function renderScanLog() {
@@ -857,14 +859,23 @@
       btn.disabled = false;
     });
 
-    document.getElementById('checkScanBtn').addEventListener('click', runScanCrossCheck);
-    ['scanItemCode', 'scanLotNumber'].forEach(id => {
-      document.getElementById(id).addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          runScanCrossCheck();
+    document.getElementById('checkScanBtn').addEventListener('click', () => runScanCrossCheck(true));
+    document.getElementById('scanItemCode').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const val = this.value.trim();
+        if (val.split(/[\s,|/]+/).filter(Boolean).length >= 2 || document.getElementById('scanLotNumber').value.trim()) {
+          runScanCrossCheck(true);
+        } else {
+          document.getElementById('scanLotNumber').focus();
         }
-      });
+      }
+    });
+    document.getElementById('scanLotNumber').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runScanCrossCheck(true);
+      }
     });
 
     document.getElementById('clearScanLogBtn').addEventListener('click', () => {
