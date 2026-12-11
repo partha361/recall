@@ -45,6 +45,22 @@
       gap: 12px;
     }
     header h1 { margin: 0; font-size: 1.2rem; }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-template {
+      background: #ffffff;
+      color: var(--primary);
+      border: none;
+      padding: 8px 13px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
     .upload-box {
       display: flex;
       align-items: center;
@@ -274,7 +290,7 @@
       height: 22px;
       accent-color: var(--primary);
       cursor: pointer;
-      z-index: 2;
+      z-2;
     }
     .badge-recall-flag {
       position: absolute;
@@ -331,9 +347,12 @@
 <body>
   <header>
     <h1>Recall &amp; Stock Product Finder</h1>
-    <div class="upload-box">
-      <label for="excelFile"><strong>Upload Excel (.xlsx):</strong></label>
-      <input type="file" id="excelFile" accept=".xlsx,.xls" />
+    <div class="header-actions">
+      <button class="btn-template" id="downloadTemplateBtn">Download Excel Template</button>
+      <div class="upload-box">
+        <label for="excelFile"><strong>Upload Excel (.xlsx):</strong></label>
+        <input type="file" id="excelFile" accept=".xlsx,.xls" />
+      </div>
     </div>
   </header>
 
@@ -417,7 +436,7 @@
     </div>
 
     <div class="stats-bar">
-      <div id="summaryText">Upload your recall.xlsx file above to check stock against recall items.</div>
+      <div id="summaryText">Download the Excel template or upload your file above to check stock against recall items.</div>
       <button class="btn btn-clear" id="resetBtn">Reset Filters</button>
     </div>
 
@@ -466,6 +485,60 @@
       msg.textContent = 'No Image';
       wrap.appendChild(msg);
     }
+
+    // Download two-sheet Excel template (stock + recall)
+    document.getElementById('downloadTemplateBtn').addEventListener('click', function() {
+      const wb = XLSX.utils.book_new();
+
+      const stockTemplateRows = [
+        {
+          'Location Code': 'MAI',
+          'Item Code': '516061CLUGAA00',
+          'LOT Number': '2ED000048',
+          'Gross Weight': 11.126,
+          'Unit Weight': 11.126,
+          'Quantity': 1,
+          'Actual Quantity': 1,
+          'Product Category': 'C',
+          'Product Pricing Type': 'PLAIN',
+          'design': 'Images'
+        },
+        {
+          'Location Code': 'MAI',
+          'Item Code': '512757SIOAEB08',
+          'LOT Number': '2BA411749',
+          'Gross Weight': 7.656,
+          'Unit Weight': 7.656,
+          'Quantity': 1,
+          'Actual Quantity': 1,
+          'Product Category': 'S',
+          'Product Pricing Type': 'STUD',
+          'design': 'Images'
+        }
+      ];
+
+      const recallTemplateRows = [
+        {
+          'Location Code': 'MAI',
+          'Item Code': '512757SIOAEB08',
+          'LOT Number': '2BA411749',
+          'Gross Weight': 7.656,
+          'Unit Weight': 7.656,
+          'Quantity': 1,
+          'Actual Quantity': 1,
+          'Product Category': 'S',
+          'Product Pricing Type': 'STUD',
+          'design': 'Images'
+        }
+      ];
+
+      const wsStock = XLSX.utils.json_to_sheet(stockTemplateRows);
+      const wsRecall = XLSX.utils.json_to_sheet(recallTemplateRows);
+
+      XLSX.utils.book_append_sheet(wb, wsStock, 'stock');
+      XLSX.utils.book_append_sheet(wb, wsRecall, 'recall');
+      XLSX.writeFile(wb, 'Recall_Upload_Template.xlsx');
+    });
 
     document.getElementById('excelFile').addEventListener('change', function(e) {
       const file = e.target.files[0];
