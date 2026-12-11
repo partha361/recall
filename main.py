@@ -15,6 +15,7 @@ def build_recall_transfer_report(
     excel_path: str = "recall.xlsx",
     output_excel: str = "Recall_Transfer_List_With_Images.xlsx",
     only_recall_matches: bool = True,
+    selected_pairs: list = None,  # optional list of (item_code, lot_number) tuples
     category: str = None,
     min_wt: float = None,
     max_wt: float = None,
@@ -44,6 +45,14 @@ def build_recall_transfer_report(
     data = stock_df.copy()
     if only_recall_matches:
         data = data[data["Recall Status"] == "RECALL"]
+    if selected_pairs:
+        allowed = {(str(ic).strip().upper(), str(lt).strip().upper()) for ic, lt in selected_pairs}
+        data = data[
+            [
+                (str(r["Item Code"]).strip().upper(), str(r["LOT Number"]).strip().upper()) in allowed
+                for _, r in data.iterrows()
+            ]
+        ]
     if category:
         data = data[data["Product Category"].astype(str).str.strip() == category]
     if min_wt is not None:
