@@ -11,36 +11,39 @@ def get_image_url(item_code: str) -> str:
     mid7 = code[2:9] if len(code) >= 9 else code
     return f"{IMAGE_BASE}{mid7}.jpg"
 
-def export_selected_with_images(
+def build_recall_transfer_report(
     excel_path: str = "recall.xlsx",
-    output_excel: str = "Selected_Products_With_Images.xlsx",
-    sheet_filter: str = "recall",          # "recall", "stock", or "all"
-    selected_item_codes: list = None,      # e.g. ["512757SIOAEB08", "50O6PTVICR1A02"] or None for all filtered
-    category: str = None,                  # e.g. "S" or None
+    output_excel: str = "Recall_Transfer_List_With_Images.xlsx",
+    only_recall_matches: bool = True,
+    category: str = None,
     min_wt: float = None,
     max_wt: float = None,
 ):
-    xls = pd.ExcelFile(excel_path)
-    frames = []
+    stock_df = pd.read_excel(excel_path, sheet_name="stock").fillna("")
+    recall_df = pd.read_excel(excel_path, sheet_name="recall").fillna("")
 
-    for sheet in xls.sheet_names:
-        norm = sheet.strip().lower()
-        if sheet_filter != "all" and norm != sheet_filter.lower():
-            continue
-        df = pd.read_excel(excel_path, sheet_name=sheet).fillna("")
-        df["Source"] = norm.upper()
-        frames.append(df)
+    recall_pairs = {
+        (
+            str(r["Item Code"]).strip().upper(),
+            str(r["LOT Number"]).strip().upper(),
+        )
+        for _, r in recall_df.iterrows()
+        if str(r["Item Code"]).strip()
+    }
 
-    if not frames:
-        print("No matching sheets found.")
-        return
+    stock_df["Recall Status"] = [
+        "RECALL"
+        if (
+            str(r["Item Code"]).strip().upper(),
+            str(r["LOT Number"]).strip().upper(),
+        ) in recall_pairs
+        else "IN STOCK"
+        for _, r in stock_df.iterrows()
+    ]
 
-    data = pd.concat(frames, ignore_index=True)
-
-    # Apply filters
-    if selected_item_codes:
-        codes = {c.strip() for c in selected_item_codes}
-        data = data[data["Item Code"].astype(str).str.strip().isin(codes)]
+    data = stock_df.copy()
+    if only_recall_matches:
+        data = data[data["Recall Status"] == "RECALL"]
     if category:
         data = data[data["Product Category"].astype(str).str.strip() == category]
     if min_wt is not None:
@@ -50,15 +53,15 @@ def export_selected_with_images(
 
     wb = Workbook()
     ws = wb.active
-    ws.title = "Selected Products"
+    ws.title = "Recall Transfer"
 
     headers = [
-        "S.No", "Source", "Location Code", "Item Code", "LOT Number",
+        "S.No", "Recall Status", "Location Code", "Item Code", "LOT Number",
         "Category", "Pricing Type", "Gross Weight", "Unit Weight", "Quantity", "Design Image"
     ]
     ws.append(headers)
 
-    col_widths = [7, 10, 14, 18, 14, 11, 15, 14, 14, 10, 18]
+    col_widths = [7, 14, 14, 18, 14, 11, 15, 14, 14, 10, 18]
     for idx, width in enumerate(col_widths, start=1):
         ws.column_dimensions[ws.cell(1, idx).column_letter].width = width
 
@@ -66,7 +69,7 @@ def export_selected_with_images(
         item_code = str(row["Item Code"]).strip()
         ws.append([
             row_idx - 1,
-            row["Source"],
+            row["Recall Status"],
             str(row["Location Code"]).strip(),
             item_code,
             str(row["LOT Number"]).strip(),
@@ -93,13 +96,11 @@ def export_selected_with_images(
             ws.cell(row_idx, 11).value = img_url
 
     wb.save(output_excel)
-    print(f"Saved {len(data)} selected items with images to {output_excel}")
+    print(f"Exported {len(data)} rows to {output_excel}")
 
 if __name__ == "__main__":
-    # Example: export all recall items (or pass selected_item_codes=[...])
-    export_selected_with_images(
+    build_recall_transfer_report(
         excel_path="recall.xlsx",
-        output_excel="Selected_Recall_With_Images.xlsx",
-        sheet_filter="recall",
-        selected_item_codes=None
+        output_excel="Recall_Transfer_List_With_Images.xlsx",
+        only_recall_matches=True
     )
