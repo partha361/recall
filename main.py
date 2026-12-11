@@ -6,16 +6,56 @@ from openpyxl.drawing.image import Image as XLImage
 
 IMAGE_BASE = "https://jewbridge.titanjew.in/CatalogImages/api/ImageFetch/?Type=ProductImages&ImageName="
 
+COLUMNS = [
+    "Location Code",
+    "Item Code",
+    "LOT Number",
+    "Gross Weight",
+    "Unit Weight",
+    "Quantity",
+    "Actual Quantity",
+    "Product Category",
+    "Product Pricing Type",
+    "design",
+]
+
 def get_image_url(item_code: str) -> str:
     code = str(item_code).strip()
     mid7 = code[2:9] if len(code) >= 9 else code
     return f"{IMAGE_BASE}{mid7}.jpg"
 
+def create_upload_template(template_path: str = "Recall_Upload_Template.xlsx"):
+    wb = Workbook()
+
+    ws_stock = wb.active
+    ws_stock.title = "stock"
+    ws_stock.append(COLUMNS)
+
+    sample_stock = [
+        ["MAI", "516061CLUGAA00", "2ED000048", 11.126, 11.126, 1, 1, "C", "PLAIN", "Images"],
+        ["MAI", "512757SIOAEB08", "2BA411749", 7.656, 7.656, 1, 1, "S", "STUD", "Images"],
+    ]
+    for r_idx, row in enumerate(sample_stock, start=2):
+        ws_stock.append(row)
+        ws_stock.cell(r_idx, 10).value = f'=HYPERLINK("{IMAGE_BASE}"&MID(B{r_idx},3,7)&".jpg","Images")'
+
+    ws_recall = wb.create_sheet(title="recall")
+    ws_recall.append(COLUMNS)
+    sample_recall = [
+        ["MAI", "512757SIOAEB08", "2BA411749", 7.656, 7.656, 1, 1, "S", "STUD", "Images"],
+    ]
+    for r_idx, row in enumerate(sample_recall, start=2):
+        ws_recall.append(row)
+        ws_recall.cell(r_idx, 10).value = f'=HYPERLINK("{IMAGE_BASE}"&MID(B{r_idx},3,7)&".jpg","Images")'
+
+    wb.save(template_path)
+    print(f"Template saved to {template_path}")
+
 def build_recall_transfer_report(
     excel_path: str = "recall.xlsx",
     output_excel: str = "Recall_Transfer_List_With_Images.xlsx",
     only_recall_matches: bool = True,
-    selected_pairs: list = None,  # optional list of (item_code, lot_number) tuples
+    selected_pairs: list = None,
     category: str = None,
     min_wt: float = None,
     max_wt: float = None,
@@ -108,6 +148,7 @@ def build_recall_transfer_report(
     print(f"Exported {len(data)} rows to {output_excel}")
 
 if __name__ == "__main__":
+    create_upload_template("Recall_Upload_Template.xlsx")
     build_recall_transfer_report(
         excel_path="recall.xlsx",
         output_excel="Recall_Transfer_List_With_Images.xlsx",
