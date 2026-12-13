@@ -4,12 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Recall & Stock Product Finder</title>
+  <!-- SheetJS for reading Excel -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- ExcelJS for exporting Excel WITH embedded images -->
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <style>
     :root {
       --primary: #7a1c1c;
-      --recall-bg: #dc2626;
+      --primary-dark: #5c1313;
       --bg: #f6f7f9;
       --card: #ffffff;
       --border: #e2e8f0;
@@ -45,22 +47,6 @@
       gap: 12px;
     }
     header h1 { margin: 0; font-size: 1.2rem; }
-    .header-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-    .btn-template {
-      background: #ffffff;
-      color: var(--primary);
-      border: none;
-      padding: 8px 13px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 0.84rem;
-      cursor: pointer;
-    }
     .upload-box {
       display: flex;
       align-items: center;
@@ -71,98 +57,6 @@
     }
     .upload-box input[type="file"] { color: #fff; font-size: 0.85rem; }
     .container { max-width: 1440px; margin: 0 auto; padding: 16px; }
-
-    .panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
-      margin-bottom: 14px;
-    }
-    .panel-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-    .panel-title { font-size: 1rem; font-weight: 700; margin: 0; color: var(--primary); }
-
-    .count-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 10px;
-    }
-    .count-pill {
-      padding: 7px 14px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      background: #f8fafc;
-    }
-    .pill-selected { background: #fff5f5; border-color: #fca5a5; color: var(--primary); }
-    .pill-matched { background: #dcfce7; border-color: #86efac; color: #166534; }
-    .pill-unmatched { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
-
-    /* Scanner Box */
-    .scan-controls {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) auto;
-      gap: 10px;
-      align-items: end;
-      margin-top: 10px;
-    }
-    .scan-controls label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-    .scan-controls input {
-      width: 100%;
-      padding: 9px 11px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-size: 0.92rem;
-    }
-    .scan-result {
-      margin-top: 10px;
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 0.92rem;
-      display: none;
-    }
-    .scan-matched {
-      display: block;
-      background: #dcfce7;
-      color: #166534;
-      border: 1px solid #86efac;
-    }
-    .scan-wrong {
-      display: block;
-      background: #fef3c7;
-      color: #92400e;
-      border: 1px solid #fcd34d;
-    }
-    .scan-not-matched {
-      display: block;
-      background: #fee2e2;
-      color: #991b1b;
-      border: 1px solid #fca5a5;
-    }
-    .scan-log {
-      margin-top: 10px;
-      max-height: 150px;
-      overflow-y: auto;
-      font-size: 0.82rem;
-      border-top: 1px dashed var(--border);
-      padding-top: 8px;
-    }
-    .log-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 4px 0;
-      border-bottom: 1px solid #f1f5f9;
-    }
 
     .top-bar {
       display: flex;
@@ -193,7 +87,6 @@
       cursor: pointer;
       font-size: 0.86rem;
     }
-    .btn-primary { background: var(--primary); color: #fff; }
     .btn-export { background: #15803d; color: #fff; }
     .btn-export:disabled { background: #94a3b8; cursor: not-allowed; }
     .btn-select-all { background: #1e293b; color: #fff; }
@@ -205,7 +98,7 @@
       border-radius: 10px;
       border: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -242,8 +135,10 @@
       cursor: pointer;
       transition: border-color 0.15s, background-color 0.15s;
     }
-    .card.is-recall { border-color: #fca5a5; }
-    .card.selected { border-color: var(--selected-border); background: var(--selected-bg); }
+    .card.selected {
+      border-color: var(--selected-border);
+      background: var(--selected-bg);
+    }
     .img-wrap {
       height: 195px;
       width: 100%;
@@ -279,7 +174,7 @@
       cursor: pointer;
       z-index: 2;
     }
-    .badge-recall-flag {
+    .badge-sheet {
       position: absolute;
       top: 8px;
       left: 8px;
@@ -287,22 +182,10 @@
       font-weight: 700;
       padding: 2px 7px;
       border-radius: 4px;
-      background: var(--recall-bg);
-      color: #fff;
       text-transform: uppercase;
     }
-    .badge-normal-flag {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 4px;
-      background: #e0f2fe;
-      color: #075985;
-      text-transform: uppercase;
-    }
+    .badge-recall { background: #fee2e2; color: #991b1b; }
+    .badge-stock { background: #e0f2fe; color: #075985; }
     .badge-cat {
       position: absolute;
       top: 8px;
@@ -334,63 +217,24 @@
 <body>
   <header>
     <h1>Recall &amp; Stock Product Finder</h1>
-    <div class="header-actions">
-      <button class="btn-template" id="downloadTemplateBtn">Download Excel Template</button>
-      <div class="upload-box">
-        <label for="excelFile"><strong>Upload Excel (.xlsx):</strong></label>
-        <input type="file" id="excelFile" accept=".xlsx,.xls" />
-      </div>
+    <div class="upload-box">
+      <label for="excelFile"><strong>Upload Excel (.xlsx):</strong></label>
+      <input type="file" id="excelFile" accept=".xlsx,.xls" />
     </div>
   </header>
 
   <div class="container">
-    <!-- Product Selection Counting Only (No Item List/Chips) -->
-    <div class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Product Selection Count</h2>
-        <div class="action-btns">
-          <button class="btn btn-clear" id="clearSelectionBtn">Clear Selection</button>
-          <button class="btn btn-export" id="exportExcelBtn" disabled>Download Selected Excel + Images</button>
-        </div>
-      </div>
-      <div class="count-pills">
-        <div class="count-pill pill-selected">Selected Products: <span id="selCountNum">0</span></div>
-        <div class="count-pill pill-matched">Matched (Scanned): <span id="matchedCountNum">0</span></div>
-        <div class="count-pill pill-unmatched">Not Matched / Pending Scan: <span id="notMatchedCountNum">0</span></div>
-        <div class="count-pill">Selected Weight: <span id="selWeightNum">0.000</span> g</div>
-      </div>
-    </div>
-
-    <!-- Product Scan Cross-Check Box -->
-    <div class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Product Scan Cross-Check (Item Code + LOT Number)</h2>
-        <button class="btn btn-clear" id="clearScanLogBtn">Clear Scan Log</button>
-      </div>
-      <div class="scan-controls">
-        <div>
-          <label for="scanItemCode">Scan / Enter Item Code (or ItemCode + LOT)</label>
-          <input type="text" id="scanItemCode" placeholder="e.g. 500357SDAAAA2A or 500357SDAAAA2A 2JA000116" autocomplete="off" />
-        </div>
-        <div>
-          <label for="scanLotNumber">Scan / Enter LOT Number</label>
-          <input type="text" id="scanLotNumber" placeholder="e.g. 2JA000116" autocomplete="off" />
-        </div>
-        <button class="btn btn-primary" id="checkScanBtn">Cross-Check Scan</button>
-      </div>
-      <div class="scan-result" id="scanResultBox"></div>
-      <div class="scan-log" id="scanLog"></div>
-    </div>
-
     <div class="top-bar">
-      <div class="tabs" id="viewTabs">
-        <button class="tab-btn active" data-view="stock_all">Store Stock (<span id="count-stock">0</span>)</button>
-        <button class="tab-btn" data-view="recall_only">Recall Only (<span id="count-recall-match">0</span>)</button>
-        <button class="tab-btn" data-view="non_recall">Non-Recall Stock (<span id="count-non-recall">0</span>)</button>
+      <div class="tabs" id="sheetTabs">
+        <button class="tab-btn active" data-sheet="recall">Recall (<span id="count-recall">0</span>)</button>
+        <button class="tab-btn" data-sheet="stock">Stock (<span id="count-stock">0</span>)</button>
+        <button class="tab-btn" data-sheet="all">All Items (<span id="count-all">0</span>)</button>
       </div>
 
       <div class="action-btns">
         <button class="btn btn-select-all" id="selectFilteredBtn">Select Filtered</button>
+        <button class="btn btn-clear" id="clearSelectionBtn">Clear Selection (<span id="selectedCount">0</span>)</button>
+        <button class="btn btn-export" id="exportExcelBtn" disabled>Download Selected Excel + Images</button>
       </div>
     </div>
 
@@ -405,7 +249,7 @@
       </div>
       <div class="filter-group">
         <label>Search Item Code / LOT</label>
-        <input type="text" id="searchInput" placeholder="e.g. 51W2A1CAI or 2EA..." />
+        <input type="text" id="searchInput" placeholder="e.g. 512757SIO or 2BA..." />
       </div>
       <div class="filter-group">
         <label>Product Category</label>
@@ -426,7 +270,7 @@
     </div>
 
     <div class="stats-bar">
-      <div id="summaryText">Download the Excel template or upload your file above to check stock against recall items.</div>
+      <div id="summaryText">Upload your recall.xlsx file above to view and filter designs.</div>
       <button class="btn btn-clear" id="resetBtn">Reset Filters</button>
     </div>
 
@@ -435,32 +279,22 @@
   </div>
 
   <script>
-    // Block Ctrl+P / Cmd+P (Print) and Ctrl+S / Cmd+S (Save)
+    // Block Ctrl+P / Cmd+P Printing
     window.addEventListener('keydown', function(e) {
-      if ((e.ctrlKey || e.metaKey)) {
-        const k = e.key.toLowerCase();
-        if (k === 'p' || k === 's') {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          alert(k === 'p' ? 'Printing (Ctrl+P) is disabled.' : 'Saving (Ctrl+S) is disabled.');
-        }
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        alert('Printing (Ctrl+P) is disabled.');
       }
     }, true);
 
-    let stockRecords = [];
+    let allRecords = [];
     let filteredRecords = [];
     let selectedIds = new Set();
-    let scannedMatchedIds = new Set();
-    let scanNotMatchedCount = 0;
-    let scanHistory = [];
-    let activeView = 'stock_all';
+    let activeSheet = 'recall';
     let renderLimit = 60;
 
     const IMAGE_BASE = 'https://jewbridge.titanjew.in/CatalogImages/api/ImageFetch/?Type=ProductImages&ImageName=';
-
-    function makeKey(itemCode, lotNumber) {
-      return `${String(itemCode || '').trim().toUpperCase()}||${String(lotNumber || '').trim().toUpperCase()}`;
-    }
 
     function getDesignUrl(itemCode) {
       const code = String(itemCode || '').trim();
@@ -477,96 +311,42 @@
       wrap.appendChild(msg);
     }
 
-    document.getElementById('downloadTemplateBtn').addEventListener('click', function() {
-      const wb = XLSX.utils.book_new();
-      const stockTemplateRows = [
-        {
-          'Location Code': 'MAI',
-          'Item Code': '516061CLUGAA00',
-          'LOT Number': '2ED000048',
-          'Gross Weight': 11.126,
-          'Unit Weight': 11.126,
-          'Quantity': 1,
-          'Actual Quantity': 1,
-          'Product Category': 'C',
-          'Product Pricing Type': 'PLAIN',
-          'design': 'Images'
-        }
-      ];
-      const recallTemplateRows = [
-        {
-          'Location Code': 'MAI',
-          'Item Code': '512757SIOAEB08',
-          'LOT Number': '2BA411749',
-          'Gross Weight': 7.656,
-          'Unit Weight': 7.656,
-          'Quantity': 1,
-          'Actual Quantity': 1,
-          'Product Category': 'S',
-          'Product Pricing Type': 'STUD',
-          'design': 'Images'
-        }
-      ];
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stockTemplateRows), 'stock');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(recallTemplateRows), 'recall');
-      XLSX.writeFile(wb, 'Recall_Upload_Template.xlsx');
-    });
-
     document.getElementById('excelFile').addEventListener('change', function(e) {
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = function(evt) {
         const wb = XLSX.read(evt.target.result, { type: 'array' });
-
-        const recallSheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === 'recall');
-        const recallKeySet = new Set();
-        if (recallSheetName) {
-          const recallRows = XLSX.utils.sheet_to_json(wb.Sheets[recallSheetName], { defval: '' });
-          recallRows.forEach(r => {
-            const ic = String(r['Item Code'] || '').trim();
-            const lt = String(r['LOT Number'] || '').trim();
-            if (ic) recallKeySet.add(makeKey(ic, lt));
-          });
-        }
-
-        const stockSheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === 'stock') || wb.SheetNames[0];
-        const stockRows = XLSX.utils.sheet_to_json(wb.Sheets[stockSheetName], { defval: '' });
-
-        stockRecords = [];
+        allRecords = [];
         selectedIds.clear();
-        scannedMatchedIds.clear();
-        scanNotMatchedCount = 0;
-        scanHistory = [];
         let uid = 1;
 
-        stockRows.forEach(r => {
-          const itemCode = String(r['Item Code'] || '').trim();
-          const lot = String(r['LOT Number'] || '').trim();
-          if (!itemCode) return;
-          const isRecallMatch = recallKeySet.has(makeKey(itemCode, lot));
-          stockRecords.push({
-            id: uid++,
-            isRecall: isRecallMatch,
-            statusLabel: isRecallMatch ? 'RECALL' : 'IN STOCK',
-            location: String(r['Location Code'] || '').trim(),
-            itemCode,
-            lot,
-            grossWt: parseFloat(r['Gross Weight']) || 0,
-            unitWt: parseFloat(r['Unit Weight']) || 0,
-            qty: parseInt(r['Quantity'], 10) || 1,
-            actualQty: parseInt(r['Actual Quantity'], 10) || 1,
-            category: String(r['Product Category'] || '').trim(),
-            pricing: String(r['Product Pricing Type'] || '').trim()
+        wb.SheetNames.forEach(sheetName => {
+          const normalized = sheetName.trim().toLowerCase();
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+          rows.forEach(r => {
+            const itemCode = String(r['Item Code'] || '').trim();
+            if (!itemCode) return;
+            allRecords.push({
+              id: uid++,
+              sheet: normalized,
+              location: String(r['Location Code'] || '').trim(),
+              itemCode,
+              lot: String(r['LOT Number'] || '').trim(),
+              grossWt: parseFloat(r['Gross Weight']) || 0,
+              unitWt: parseFloat(r['Unit Weight']) || 0,
+              qty: parseInt(r['Quantity'], 10) || 1,
+              actualQty: parseInt(r['Actual Quantity'], 10) || 1,
+              category: String(r['Product Category'] || '').trim(),
+              pricing: String(r['Product Pricing Type'] || '').trim()
+            });
           });
         });
 
-        const recallCount = stockRecords.filter(x => x.isRecall).length;
-        document.getElementById('count-stock').textContent = stockRecords.length;
-        document.getElementById('count-recall-match').textContent = recallCount;
-        document.getElementById('count-non-recall').textContent = stockRecords.length - recallCount;
+        document.getElementById('count-recall').textContent = allRecords.filter(x => x.sheet === 'recall').length;
+        document.getElementById('count-stock').textContent = allRecords.filter(x => x.sheet === 'stock').length;
+        document.getElementById('count-all').textContent = allRecords.length;
 
-        renderScanLog();
         updateSelectionUI();
         populateDropdowns();
         applyFilters();
@@ -574,14 +354,8 @@
       reader.readAsArrayBuffer(file);
     });
 
-    function getScopeRecords() {
-      if (activeView === 'recall_only') return stockRecords.filter(x => x.isRecall);
-      if (activeView === 'non_recall') return stockRecords.filter(x => !x.isRecall);
-      return stockRecords;
-    }
-
     function populateDropdowns() {
-      const scope = getScopeRecords();
+      const scope = activeSheet === 'all' ? allRecords : allRecords.filter(x => x.sheet === activeSheet);
       const catCounts = {};
       const pricingSet = new Set();
 
@@ -614,7 +388,6 @@
     }
 
     function applyFilters() {
-      const scope = getScopeRecords();
       const status = document.getElementById('statusFilter').value;
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
       const cat = document.getElementById('categoryFilter').value;
@@ -622,7 +395,8 @@
       const minWt = parseFloat(document.getElementById('minWt').value);
       const maxWt = parseFloat(document.getElementById('maxWt').value);
 
-      filteredRecords = scope.filter(r => {
+      filteredRecords = allRecords.filter(r => {
+        if (activeSheet !== 'all' && r.sheet !== activeSheet) return false;
         if (status === 'selected' && !selectedIds.has(r.id)) return false;
         if (status === 'pending' && selectedIds.has(r.id)) return false;
         if (cat && r.category !== cat) return false;
@@ -641,7 +415,6 @@
       if (event) event.stopPropagation();
       if (selectedIds.has(id)) {
         selectedIds.delete(id);
-        scannedMatchedIds.delete(id);
       } else {
         selectedIds.add(id);
       }
@@ -658,123 +431,18 @@
       }
     }
 
-    // Counting only: no item chips rendered
     function updateSelectionUI() {
-      const chosen = stockRecords.filter(r => selectedIds.has(r.id));
-      const totalWt = chosen.reduce((sum, r) => sum + r.unitWt, 0).toFixed(3);
-      const verifiedCount = chosen.filter(r => scannedMatchedIds.has(r.id)).length;
-      const notMatchedTotal = Math.max(0, chosen.length - verifiedCount) + scanNotMatchedCount;
-
-      document.getElementById('selCountNum').textContent = chosen.length;
-      document.getElementById('matchedCountNum').textContent = verifiedCount;
-      document.getElementById('notMatchedCountNum').textContent = notMatchedTotal;
-      document.getElementById('selWeightNum').textContent = totalWt;
-      document.getElementById('exportExcelBtn').disabled = chosen.length === 0;
-    }
-
-    function runScanCrossCheck(clearInputsAfter = false) {
-      const itemInputEl = document.getElementById('scanItemCode');
-      const lotInputEl = document.getElementById('scanLotNumber');
-      const resultBox = document.getElementById('scanResultBox');
-
-      let rawCode = itemInputEl.value.trim().toUpperCase();
-      let rawLot = lotInputEl.value.trim().toUpperCase();
-
-      if (!rawLot && rawCode) {
-        const parts = rawCode.split(/[\s,|/]+/).filter(Boolean);
-        if (parts.length >= 2) {
-          rawCode = parts[0];
-          rawLot = parts[1];
-        }
-      }
-
-      if (!rawCode) {
-        resultBox.className = 'scan-result scan-not-matched';
-        resultBox.textContent = 'NOT MATCHED: Please scan or enter an Item Code.';
-        return;
-      }
-
-      const selectedItems = stockRecords.filter(r => selectedIds.has(r.id));
-      const exactSelectedMatch = selectedItems.find(
-        r => r.itemCode.toUpperCase() === rawCode && (!rawLot || r.lot.toUpperCase() === rawLot)
-      );
-
-      const sameCodeDiffLotInSelected = rawLot
-        ? selectedItems.filter(r => r.itemCode.toUpperCase() === rawCode && r.lot.toUpperCase() !== rawLot)
-        : [];
-
-      const recallUnselectedMatch = stockRecords.find(
-        r => r.isRecall && !selectedIds.has(r.id) &&
-             r.itemCode.toUpperCase() === rawCode &&
-             (!rawLot || r.lot.toUpperCase() === rawLot)
-      );
-
-      let statusText = '';
-      let boxClass = '';
-      let logTag = '';
-
-      if (exactSelectedMatch && rawLot) {
-        scannedMatchedIds.add(exactSelectedMatch.id);
-        boxClass = 'scan-matched';
-        logTag = 'MATCHED';
-        statusText = `MATCHED: Item ${exactSelectedMatch.itemCode} | LOT ${exactSelectedMatch.lot} matches your selected products (${exactSelectedMatch.unitWt.toFixed(3)} g).`;
-      } else if (sameCodeDiffLotInSelected.length > 0 || recallUnselectedMatch) {
-        scanNotMatchedCount += 1;
-        const validLots = sameCodeDiffLotInSelected.map(x => x.lot).join(', ');
-        boxClass = 'scan-wrong';
-        logTag = 'NOT MATCHED (WRONG LOT/SELECTION)';
-        if (sameCodeDiffLotInSelected.length > 0) {
-          statusText = `NOT MATCHED — WRONG LOT CHOSEN: Item ${rawCode} is selected with LOT [${validLots}], NOT LOT [${rawLot}].`;
-        } else {
-          statusText = `NOT MATCHED: Item ${rawCode} / LOT ${rawLot} is not in your currently selected products.`;
-        }
-      } else {
-        scanNotMatchedCount += 1;
-        boxClass = 'scan-not-matched';
-        logTag = 'NOT MATCHED';
-        statusText = `NOT MATCHED: Item ${rawCode}${rawLot ? ' | LOT ' + rawLot : ''} is not in your selected products.`;
-      }
-
-      resultBox.className = `scan-result ${boxClass}`;
-      resultBox.textContent = statusText;
-
-      scanHistory.unshift({
-        time: new Date().toLocaleTimeString(),
-        tag: logTag,
-        code: rawCode,
-        lot: rawLot || '-'
-      });
-      renderScanLog();
-      updateSelectionUI();
-
-      if (clearInputsAfter) {
-        itemInputEl.value = '';
-        lotInputEl.value = '';
-        itemInputEl.focus();
-      }
-    }
-
-    function renderScanLog() {
-      const logEl = document.getElementById('scanLog');
-      if (scanHistory.length === 0) {
-        logEl.innerHTML = '<span class="meta">No scans recorded yet.</span>';
-        return;
-      }
-      logEl.innerHTML = scanHistory.slice(0, 25).map(entry => `
-        <div class="log-row">
-          <span><strong>${entry.tag}</strong> — Item: <strong>${entry.code}</strong> | LOT: <strong>${entry.lot}</strong></span>
-          <span class="meta">${entry.time}</span>
-        </div>
-      `).join('');
+      const count = selectedIds.size;
+      document.getElementById('selectedCount').textContent = count;
+      document.getElementById('exportExcelBtn').disabled = count === 0;
     }
 
     function renderGrid() {
       const grid = document.getElementById('productGrid');
       const loadMoreBtn = document.getElementById('loadMoreBtn');
-      const scope = getScopeRecords();
       const totalWt = filteredRecords.reduce((sum, r) => sum + r.unitWt, 0).toFixed(3);
       const totalQty = filteredRecords.reduce((sum, r) => sum + r.qty, 0);
-      const pendingCount = scope.filter(r => !selectedIds.has(r.id)).length;
+      const pendingCount = allRecords.filter(r => (activeSheet === 'all' || r.sheet === activeSheet) && !selectedIds.has(r.id)).length;
 
       document.getElementById('summaryText').textContent =
         `Showing ${Math.min(renderLimit, filteredRecords.length)} of ${filteredRecords.length} | Selected: ${selectedIds.size} | Pending: ${pendingCount} | Qty: ${totalQty} | Unit Wt: ${totalWt} g`;
@@ -789,9 +457,9 @@
       grid.innerHTML = slice.map(r => {
         const isSel = selectedIds.has(r.id);
         return `
-          <div class="card ${r.isRecall ? 'is-recall' : ''} ${isSel ? 'selected' : ''}" data-id="${r.id}" onclick="toggleSelect(${r.id})">
+          <div class="card ${isSel ? 'selected' : ''}" data-id="${r.id}" onclick="toggleSelect(${r.id})">
             <div class="img-wrap">
-              <span class="${r.isRecall ? 'badge-recall-flag' : 'badge-normal-flag'}">${r.statusLabel}</span>
+              <span class="badge-sheet ${r.sheet === 'recall' ? 'badge-recall' : 'badge-stock'}">${r.sheet}</span>
               <span class="badge-cat">Cat: ${r.category}</span>
               <input type="checkbox" class="select-check" ${isSel ? 'checked' : ''} onclick="toggleSelect(${r.id}, event)" />
               <img src="${getDesignUrl(r.itemCode)}" alt="${r.itemCode}" loading="lazy" onerror="handleImgError(this)" />
@@ -809,6 +477,7 @@
       loadMoreBtn.style.display = filteredRecords.length > renderLimit ? 'block' : 'none';
     }
 
+    // Fetch image as Base64 for Excel embedding
     async function fetchImageBase64(url) {
       try {
         const res = await fetch(url);
@@ -824,21 +493,21 @@
       }
     }
 
+    // Download Selected Items as Excel with Embedded Images
     document.getElementById('exportExcelBtn').addEventListener('click', async function() {
       const btn = this;
-      const chosen = stockRecords.filter(r => selectedIds.has(r.id));
+      const chosen = allRecords.filter(r => selectedIds.has(r.id));
       if (chosen.length === 0) return;
 
       btn.disabled = true;
       btn.textContent = `Preparing Excel (${chosen.length} items)...`;
 
       const workbook = new ExcelJS.Workbook();
-      const sheet = workbook.addWorksheet('Selected Recall Transfer');
+      const sheet = workbook.addWorksheet('Selected Products');
 
       sheet.columns = [
         { header: 'S.No', key: 'sno', width: 7 },
-        { header: 'Recall Status', key: 'status', width: 14 },
-        { header: 'Scan Status', key: 'verified', width: 15 },
+        { header: 'Source', key: 'sheet', width: 10 },
         { header: 'Location Code', key: 'location', width: 14 },
         { header: 'Item Code', key: 'itemCode', width: 18 },
         { header: 'LOT Number', key: 'lot', width: 14 },
@@ -857,8 +526,7 @@
         const rowNumber = i + 2;
         const row = sheet.addRow({
           sno: i + 1,
-          status: item.statusLabel,
-          verified: scannedMatchedIds.has(item.id) ? 'MATCHED' : 'NOT MATCHED',
+          sheet: item.sheet.toUpperCase(),
           location: item.location,
           itemCode: item.itemCode,
           lot: item.lot,
@@ -876,11 +544,11 @@
         if (b64) {
           const imgId = workbook.addImage({ base64: b64, extension: 'jpeg' });
           sheet.addImage(imgId, {
-            tl: { col: 11, row: rowNumber - 1 },
+            tl: { col: 10, row: rowNumber - 1 },
             ext: { width: 90, height: 90 }
           });
         } else {
-          row.getCell(12).value = getDesignUrl(item.itemCode);
+          row.getCell(11).value = getDesignUrl(item.itemCode);
         }
       }
 
@@ -888,45 +556,18 @@
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `Recall_Transfer_Selected_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.download = `Selected_Products_${new Date().toISOString().slice(0, 10)}.xlsx`;
       link.click();
 
       btn.textContent = 'Download Selected Excel + Images';
       btn.disabled = false;
     });
 
-    document.getElementById('checkScanBtn').addEventListener('click', () => runScanCrossCheck(true));
-    document.getElementById('scanItemCode').addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const val = this.value.trim();
-        if (val.split(/[\s,|/]+/).filter(Boolean).length >= 2 || document.getElementById('scanLotNumber').value.trim()) {
-          runScanCrossCheck(true);
-        } else {
-          document.getElementById('scanLotNumber').focus();
-        }
-      }
-    });
-    document.getElementById('scanLotNumber').addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        runScanCrossCheck(true);
-      }
-    });
-
-    document.getElementById('clearScanLogBtn').addEventListener('click', () => {
-      scanHistory = [];
-      scanNotMatchedCount = 0;
-      document.getElementById('scanResultBox').style.display = 'none';
-      renderScanLog();
-      updateSelectionUI();
-    });
-
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        activeView = btn.dataset.view;
+        activeSheet = btn.dataset.sheet;
         populateDropdowns();
         applyFilters();
       });
@@ -940,8 +581,6 @@
 
     document.getElementById('clearSelectionBtn').addEventListener('click', () => {
       selectedIds.clear();
-      scannedMatchedIds.clear();
-      scanNotMatchedCount = 0;
       updateSelectionUI();
       applyFilters();
     });
