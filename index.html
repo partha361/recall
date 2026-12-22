@@ -3,15 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Recall & Stock Product Finder</title>
-  <!-- SheetJS for reading Excel -->
+  <title>Recall & Stock Product Finder — Tanishq</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <!-- ExcelJS for exporting Excel WITH embedded images -->
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <style>
     :root {
       --primary: #7a1c1c;
-      --primary-dark: #5c1313;
+      --recall-bg: #dc2626;
       --bg: #f6f7f9;
       --card: #ffffff;
       --border: #e2e8f0;
@@ -23,236 +21,251 @@
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); user-select: none; }
 
-    /* Disable Printing */
     @media print {
       body * { display: none !important; }
       body::after {
         content: "Printing is disabled for this catalog.";
-        display: block;
-        padding: 40px;
-        font-size: 18px;
-        font-weight: bold;
-        text-align: center;
+        display: block; padding: 40px; font-size: 18px; font-weight: bold; text-align: center;
       }
     }
 
     header {
-      background: var(--primary);
-      color: #fff;
-      padding: 14px 20px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
+      background: var(--primary); color: #fff; padding: 14px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
     }
-    header h1 { margin: 0; font-size: 1.2rem; }
+    .brand-wrap h1 { margin: 0; font-size: 1.18rem; }
+    .brand-sub { font-size: 0.76rem; opacity: 0.92; margin-top: 2px; }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .btn-template {
+      background: #ffffff; color: var(--primary); border: none;
+      padding: 8px 13px; border-radius: 8px; font-weight: 700; font-size: 0.84rem; cursor: pointer;
+    }
+    .btn-manager {
+      background: #f59e0b; color: #111827; border: none;
+      padding: 8px 13px; border-radius: 8px; font-weight: 800; font-size: 0.84rem; cursor: pointer;
+    }
+    .btn-remove-excel {
+      background: #fef2f2; color: #991b1b; border: 1px solid #fecaca;
+      padding: 8px 13px; border-radius: 8px; font-weight: 700; font-size: 0.84rem; cursor: pointer;
+    }
     .upload-box {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: rgba(255,255,255,0.12);
-      padding: 6px 12px;
-      border-radius: 8px;
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(255,255,255,0.12); padding: 6px 12px; border-radius: 8px;
     }
     .upload-box input[type="file"] { color: #fff; font-size: 0.85rem; }
     .container { max-width: 1440px; margin: 0 auto; padding: 16px; }
 
-    .top-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 12px;
+    .panel {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; margin-bottom: 14px;
     }
+    .panel-header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px;
+    }
+    .panel-title { font-size: 1rem; font-weight: 700; margin: 0; color: var(--primary); }
+
+    .sync-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.84rem; }
+    .sync-bar input { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.84rem; width: 190px; }
+    .sync-status { font-weight: 700; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; background: #e0f2fe; color: #075985; }
+    .sync-status.live { background: #dcfce7; color: #166534; }
+
+    .count-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .count-pill {
+      padding: 7px 14px; border-radius: 8px; font-size: 0.88rem; font-weight: 700;
+      border: 1px solid var(--border); background: #f8fafc;
+    }
+    .pill-selected { background: #fff5f5; border-color: #fca5a5; color: var(--primary); }
+    .pill-stored { background: #dcfce7; border-color: #86efac; color: #166534; }
+
+    .cat-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .cat-chip {
+      border: 1px solid var(--border); background: #f8fafc; color: var(--text);
+      padding: 6px 11px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .cat-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .cat-chip.has-sel { border-color: #15803d; background: #f0fdf4; color: #166534; }
+    .cat-chip.active.has-sel { background: var(--primary); color: #fff; }
+
+    /* Store Manager Folder (PIN Locked, NO Auto-Lock) */
+    .manager-panel {
+      border: 2px solid #d97706; background: #fffbeb;
+      border-radius: 10px; padding: 14px; margin-bottom: 14px; display: none;
+    }
+    .manager-panel.open { display: block; }
+    .mgr-cat-group {
+      background: #fff; border: 1px solid #fde68a; border-radius: 8px;
+      padding: 10px 12px; margin-top: 10px;
+    }
+    .mgr-cat-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 700; color: var(--primary); margin-bottom: 8px; flex-wrap: wrap; gap: 8px;
+    }
+    .mgr-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .mgr-table th, .mgr-table td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+    .mgr-table th { background: #f8fafc; color: var(--muted); }
+    .mgr-input { width: 82px; padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.82rem; }
+    .mgr-remark { width: 170px; padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.82rem; }
+
+    .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-    .tab-btn {
-      padding: 8px 15px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: 600;
-      color: var(--text);
-    }
+    .tab-btn { padding: 8px 15px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--text); }
     .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
 
     .action-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-    .btn {
-      padding: 8px 14px;
-      border: none;
-      border-radius: 8px;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 0.86rem;
-    }
+    .btn { padding: 8px 14px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.86rem; }
+    .btn-primary { background: var(--primary); color: #fff; }
     .btn-export { background: #15803d; color: #fff; }
     .btn-export:disabled { background: #94a3b8; cursor: not-allowed; }
-    .btn-select-all { background: #1e293b; color: #fff; }
     .btn-clear { background: #e2e8f0; color: var(--text); }
+    .btn-danger-sm { background: #fee2e2; color: #991b1b; padding: 4px 8px; border-radius: 5px; font-size: 0.76rem; }
 
     .filters {
-      background: var(--card);
-      padding: 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
+      background: var(--card); padding: 14px; border-radius: 10px; border: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin-bottom: 14px;
     }
     .filter-group label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-    .filter-group input, .filter-group select {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-size: 0.9rem;
-    }
-    .stats-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 14px;
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
-      gap: 14px;
-    }
+    .filter-group input, .filter-group select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; }
+    .stats-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 0.9rem; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
     .card {
-      background: var(--card);
-      border: 2px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      cursor: pointer;
-      transition: border-color 0.15s, background-color 0.15s;
+      background: var(--card); border: 2px solid var(--border); border-radius: 10px;
+      overflow: hidden; display: flex; flex-direction: column;
     }
-    .card.selected {
-      border-color: var(--selected-border);
-      background: var(--selected-bg);
-    }
+    .card.is-recall { border-color: #fca5a5; }
+    .card.stored-locked { border-color: #15803d; background: #f0fdf4; opacity: 0.88; }
     .img-wrap {
-      height: 195px;
-      width: 100%;
-      background: #fff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-bottom: 1px solid var(--border);
-      position: relative;
-      padding: 8px;
+      height: 195px; width: 100%; background: #fff; display: flex; align-items: center; justify-content: center;
+      border-bottom: 1px solid var(--border); position: relative; padding: 8px;
     }
-    .img-wrap img {
-      max-width: 100%;
-      max-height: 100%;
-      width: auto;
-      height: auto;
-      object-fit: contain;
-      display: block;
-    }
-    .no-img-box {
-      color: #94a3b8;
-      font-size: 0.85rem;
-      font-weight: 600;
-      text-align: center;
-    }
-    .select-check {
-      position: absolute;
-      bottom: 8px;
-      right: 8px;
-      width: 22px;
-      height: 22px;
-      accent-color: var(--primary);
-      cursor: pointer;
-      z-index: 2;
-    }
-    .badge-sheet {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 4px;
-      text-transform: uppercase;
-    }
-    .badge-recall { background: #fee2e2; color: #991b1b; }
-    .badge-stock { background: #e0f2fe; color: #075985; }
-    .badge-cat {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      background: #1e293b;
-      color: #fff;
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 4px;
-    }
+    .img-wrap img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; }
+    .no-img-box { color: #94a3b8; font-size: 0.85rem; font-weight: 600; text-align: center; }
+    .badge-recall-flag { position: absolute; top: 8px; left: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: var(--recall-bg); color: #fff; text-transform: uppercase; }
+    .badge-normal-flag { position: absolute; top: 8px; left: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: #e0f2fe; color: #075985; text-transform: uppercase; }
+    .badge-cat { position: absolute; top: 8px; right: 8px; background: #1e293b; color: #fff; font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
     .card-body { padding: 10px 12px; font-size: 0.83rem; line-height: 1.45; }
     .item-code { font-weight: 700; font-size: 0.92rem; color: var(--primary); }
     .meta { color: var(--muted); }
-    .load-more {
-      display: block;
-      margin: 20px auto;
-      padding: 10px 24px;
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      font-weight: 600;
-      cursor: pointer;
+
+    /* Tick box + Select option BELOW image */
+    .select-footer {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
+    .tick-label {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.84rem; font-weight: 700; cursor: pointer; color: var(--primary);
+    }
+    .tick-label input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; }
+    .locked-tag {
+      font-size: 0.75rem; font-weight: 800; color: #166534;
+      background: #dcfce7; padding: 3px 8px; border-radius: 5px;
+    }
+
+    .load-more { display: block; margin: 20px auto; padding: 10px 24px; background: var(--primary); color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
     .empty { grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: var(--muted); }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
+      display: none; align-items: center; justify-content: center; z-index: 999;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #fff; border-radius: 12px; padding: 22px; width: 380px; max-width: 92vw;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.25); text-align: center;
+    }
+    .modal-box h3 { margin: 0 0 8px; color: var(--primary); }
+    .modal-box input {
+      width: 100%; padding: 10px 12px; font-size: 1.1rem; letter-spacing: 6px;
+      text-align: center; border: 1px solid #cbd5e1; border-radius: 8px; margin: 10px 0 14px;
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>Recall &amp; Stock Product Finder</h1>
-    <div class="upload-box">
-      <label for="excelFile"><strong>Upload Excel (.xlsx):</strong></label>
-      <input type="file" id="excelFile" accept=".xlsx,.xls" />
+    <div class="brand-wrap">
+      <h1>Recall &amp; Stock Product Finder</h1>
+      <div class="brand-sub">SA Parthasarathy | Learn Lead Win | Tanishq</div>
+    </div>
+    <div class="header-actions">
+      <button class="btn-manager" id="openManagerBtn">Store Manager Folder (PIN 1234)</button>
+      <button class="btn-template" id="downloadTemplateBtn">Download Excel Template</button>
+      <div class="upload-box">
+        <label for="excelFile"><strong>Upload Excel (.xlsx):</strong></label>
+        <input type="file" id="excelFile" accept=".xlsx,.xls" />
+      </div>
+      <button class="btn-remove-excel" id="removeExcelBtn">Remove Excel</button>
     </div>
   </header>
 
   <div class="container">
-    <div class="top-bar">
-      <div class="tabs" id="sheetTabs">
-        <button class="tab-btn active" data-sheet="recall">Recall (<span id="count-recall">0</span>)</button>
-        <button class="tab-btn" data-sheet="stock">Stock (<span id="count-stock">0</span>)</button>
-        <button class="tab-btn" data-sheet="all">All Items (<span id="count-all">0</span>)</button>
+    <!-- PIN-Protected Store Manager Folder (No Auto-Lock; Editable Only Inside Folder) -->
+    <div class="manager-panel" id="managerFolderPanel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Store Manager Folder (Unlocked — Editable Access, No Auto-Lock)</h2>
+          <div class="meta">Stored designs grouped category-wise with editable quantities, remarks, and remove controls.</div>
+        </div>
+        <div class="action-btns">
+          <button class="btn btn-export" id="mgrExportBtn">Download Manager Excel + Images</button>
+          <button class="btn btn-clear" id="lockManagerBtn">Lock Folder</button>
+        </div>
+      </div>
+      <div id="managerFolderContent"></div>
+    </div>
+
+    <!-- Live Sync & Category Classification Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Category Classification &amp; Live Sync</h2>
+        <div class="sync-bar">
+          <span class="sync-status" id="syncStatusBadge">Same-Browser Live</span>
+          <label for="syncRoomInput"><strong>Room Key:</strong></label>
+          <input type="text" id="syncRoomInput" placeholder="e.g. tanishq-mai-recall" />
+          <button class="btn btn-clear" id="connectRoomBtn">Connect Live</button>
+        </div>
+      </div>
+      <div class="panel-header" style="margin-top: 10px;">
+        <div class="count-pills" style="margin-top: 0;">
+          <div class="count-pill pill-stored">Stored in Manager Folder: <span id="storedCountNum">0</span></div>
+          <div class="count-pill pill-selected">Stored Weight: <span id="storedWeightNum">0.000</span> g</div>
+          <div class="count-pill">Categories with Stored Items: <span id="storedCatCountNum">0</span></div>
+        </div>
+        <div class="action-btns">
+          <button class="btn btn-export" id="exportExcelBtn" disabled>Download Stored Excel + Images</button>
+        </div>
       </div>
 
+      <div class="panel-header" style="margin-top: 12px;">
+        <div class="meta"><strong>Auto Category Classification (7th Letter of Item Code + Live Stock Category):</strong> Click to filter</div>
+      </div>
+      <div class="cat-strip" id="categoryStrip">
+        <span class="meta">Upload Excel to classify categories automatically.</span>
+      </div>
+    </div>
+
+    <div class="top-bar">
+      <div class="tabs" id="viewTabs">
+        <button class="tab-btn active" data-view="stock_all">Store Stock (<span id="count-stock">0</span>)</button>
+        <button class="tab-btn" data-view="recall_only">Recall Only (<span id="count-recall-match">0</span>)</button>
+        <button class="tab-btn" data-view="non_recall">Non-Recall Stock (<span id="count-non-recall">0</span>)</button>
+      </div>
       <div class="action-btns">
-        <button class="btn btn-select-all" id="selectFilteredBtn">Select Filtered</button>
-        <button class="btn btn-clear" id="clearSelectionBtn">Clear Selection (<span id="selectedCount">0</span>)</button>
-        <button class="btn btn-export" id="exportExcelBtn" disabled>Download Selected Excel + Images</button>
+        <select id="hideStoredSelect" style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-weight:600;">
+          <option value="hide">Hide Stored Items (Locked)</option>
+          <option value="show">Show Stored Items (Read-Only)</option>
+        </select>
       </div>
     </div>
 
     <div class="filters">
       <div class="filter-group">
-        <label>Selection Status</label>
-        <select id="statusFilter">
-          <option value="all">All (Selected + Pending)</option>
-          <option value="selected">Selected Only</option>
-          <option value="pending">Pending Only (Unselected)</option>
-        </select>
-      </div>
-      <div class="filter-group">
         <label>Search Item Code / LOT</label>
-        <input type="text" id="searchInput" placeholder="e.g. 512757SIO or 2BA..." />
+        <input type="text" id="searchInput" placeholder="e.g. 51W2A1CAI or 2EA..." />
       </div>
       <div class="filter-group">
-        <label>Product Category</label>
+        <label>Category (7th Letter / Stock)</label>
         <select id="categoryFilter"><option value="">All Categories</option></select>
       </div>
       <div class="filter-group">
@@ -270,7 +283,7 @@
     </div>
 
     <div class="stats-bar">
-      <div id="summaryText">Upload your recall.xlsx file above to view and filter designs.</div>
+      <div id="summaryText">No Excel loaded. Upload your Excel file above (stays saved across refresh until you click Remove Excel).</div>
       <button class="btn btn-clear" id="resetBtn">Reset Filters</button>
     </div>
 
@@ -278,23 +291,136 @@
     <button class="load-more" id="loadMoreBtn" style="display:none;">Load More</button>
   </div>
 
+  <!-- Confirm Selection Popup Modal -->
+  <div class="modal-backdrop" id="confirmSelectModal">
+    <div class="modal-box">
+      <h3>Confirm Product Selection</h3>
+      <div id="confirmSelectDetails" class="meta" style="line-height:1.5; margin-bottom:14px;"></div>
+      <div class="action-btns" style="justify-content:center;">
+        <button class="btn btn-export" id="confirmStoreBtn">Confirm &amp; Store in Manager Folder</button>
+        <button class="btn btn-clear" id="cancelConfirmBtn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Store Manager PIN Modal -->
+  <div class="modal-backdrop" id="pinModal">
+    <div class="modal-box">
+      <h3>Store Manager PIN</h3>
+      <div class="meta">Enter PIN <strong>1234</strong> to open editable Store Manager Folder.</div>
+      <input type="password" id="managerPinInput" maxlength="4" inputmode="numeric" placeholder="••••" />
+      <div class="action-btns" style="justify-content:center;">
+        <button class="btn btn-primary" id="submitPinBtn">Unlock</button>
+        <button class="btn btn-clear" id="cancelPinBtn">Cancel</button>
+      </div>
+      <div id="pinError" style="color:#b91c1c; font-size:0.82rem; font-weight:700; margin-top:8px;"></div>
+    </div>
+  </div>
+
   <script>
-    // Block Ctrl+P / Cmd+P Printing
+    const MANAGER_PIN = '1234';
+
+    // Block Ctrl+P / Cmd+P (Print) and Ctrl+S / Cmd+S (Save)
     window.addEventListener('keydown', function(e) {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        alert('Printing (Ctrl+P) is disabled.');
+      if ((e.ctrlKey || e.metaKey)) {
+        const k = e.key.toLowerCase();
+        if (k === 'p' || k === 's') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          alert(k === 'p' ? 'Printing (Ctrl+P) is disabled.' : 'Saving (Ctrl+S) is disabled.');
+        }
       }
     }, true);
 
-    let allRecords = [];
+    const CLIENT_ID = 'client_' + Math.random().toString(36).slice(2, 10);
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('recall_live_sync_v3') : null;
+    const STORAGE_STORED_KEY = 'recall_stored_keys_v3';
+    const STORAGE_EDITS_KEY = 'recall_mgr_edits_v3';
+    const STORAGE_ROOM_KEY = 'recall_sync_room_v3';
+
+    let stockRecords = [];
     let filteredRecords = [];
-    let selectedIds = new Set();
-    let activeSheet = 'recall';
+    let storedKeys = new Set();     // Confirmed & locked in Store Manager Folder
+    let managerEdits = {};        // key -> { qty, remark }
+    let pendingConfirmKey = null;
+    let activeView = 'stock_all';
     let renderLimit = 60;
+    let roomEventSource = null;
+    let managerUnlocked = false;  // NO auto-lock timer
 
     const IMAGE_BASE = 'https://jewbridge.titanjew.in/CatalogImages/api/ImageFetch/?Type=ProductImages&ImageName=';
+
+    // 7th-letter / live stock category name helper
+    const CATEGORY_NAMES = {
+      'C': 'Chain / Necklace',
+      'V': 'Haram / Necklace Set',
+      'D': 'Pendant / Earring',
+      'S': 'Stud / Earrings',
+      'P': 'Pendant',
+      'B': 'Bangle',
+      'F': 'Finger Ring',
+      'J': 'Jewellery Set',
+      'I': 'Idol / Coin',
+      'H': 'Haram',
+      'N': 'Nose Pin',
+      'Z': 'Coin / Bar'
+    };
+
+    function getCategoryLabel(code) {
+      const c = String(code || '').trim().toUpperCase();
+      return CATEGORY_NAMES[c] ? `${c} (${CATEGORY_NAMES[c]})` : (c || 'NA');
+    }
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('RecallCatalogDB', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('state')) db.createObjectStore('state');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveRecordsToDB(records) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('state', 'readwrite');
+        tx.objectStore('state').put(records, 'stockRecords');
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadRecordsFromDB() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('state', 'readonly');
+        const req = tx.objectStore('state').get('stockRecords');
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function clearRecordsFromDB() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('state', 'readwrite');
+        tx.objectStore('state').delete('stockRecords');
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function makeKey(itemCode, lotNumber) {
+      return `${String(itemCode || '').trim().toUpperCase()}||${String(lotNumber || '').trim().toUpperCase()}`;
+    }
+
+    function get7thLetter(itemCode) {
+      const c = String(itemCode || '').trim().toUpperCase();
+      return c.length >= 7 ? c.charAt(6) : '';
+    }
 
     function getDesignUrl(itemCode) {
       const code = String(itemCode || '').trim();
@@ -311,66 +437,268 @@
       wrap.appendChild(msg);
     }
 
+    function persistState() {
+      localStorage.setItem(STORAGE_STORED_KEY, JSON.stringify(Array.from(storedKeys)));
+      localStorage.setItem(STORAGE_EDITS_KEY, JSON.stringify(managerEdits));
+    }
+
+    function broadcastState(source = 'local') {
+      const payload = {
+        sender: CLIENT_ID,
+        stored: Array.from(storedKeys),
+        edits: managerEdits,
+        ts: Date.now()
+      };
+      if (channel && source !== 'channel') channel.postMessage(payload);
+      const room = document.getElementById('syncRoomInput').value.trim();
+      if (room && source !== 'remote') {
+        const topic = encodeURIComponent(`partha361-recall-${room}`);
+        fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: JSON.stringify(payload) }).catch(() => {});
+      }
+    }
+
+    function applyRemoteState(payload, source) {
+      if (!payload || payload.sender === CLIENT_ID) return;
+      storedKeys = new Set(Array.isArray(payload.stored) ? payload.stored : []);
+      if (payload.edits && typeof payload.edits === 'object') managerEdits = payload.edits;
+      persistState();
+      updateStoredSummary();
+      renderCategoryStrip();
+      renderManagerFolder();
+      applyFilters();
+      const badge = document.getElementById('syncStatusBadge');
+      badge.textContent = `Live Synced (${source === 'remote' ? 'Cross-Laptop' : 'Tab'})`;
+      badge.classList.add('live');
+    }
+
+    if (channel) channel.onmessage = (ev) => applyRemoteState(ev.data, 'channel');
+
+    window.addEventListener('storage', (ev) => {
+      if ([STORAGE_STORED_KEY, STORAGE_EDITS_KEY].includes(ev.key)) {
+        try {
+          storedKeys = new Set(JSON.parse(localStorage.getItem(STORAGE_STORED_KEY) || '[]'));
+          managerEdits = JSON.parse(localStorage.getItem(STORAGE_EDITS_KEY) || '{}');
+          updateStoredSummary();
+          renderCategoryStrip();
+          renderManagerFolder();
+          applyFilters();
+        } catch {}
+      }
+    });
+
+    function connectCrossLaptopRoom(roomName) {
+      if (roomEventSource) { roomEventSource.close(); roomEventSource = null; }
+      const cleanRoom = (roomName || '').trim();
+      localStorage.setItem(STORAGE_ROOM_KEY, cleanRoom);
+      const badge = document.getElementById('syncStatusBadge');
+      if (!cleanRoom) {
+        badge.textContent = 'Same-Browser Live';
+        badge.classList.remove('live');
+        return;
+      }
+      const topic = encodeURIComponent(`partha361-recall-${cleanRoom}`);
+      roomEventSource = new EventSource(`https://ntfy.sh/${topic}/sse`);
+      roomEventSource.onopen = () => { badge.textContent = `Live Room: ${cleanRoom}`; badge.classList.add('live'); };
+      roomEventSource.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          const dataObj = msg.message ? JSON.parse(msg.message) : msg;
+          applyRemoteState(dataObj, 'remote');
+        } catch {}
+      };
+    }
+
+    // Store Manager PIN controls (NO auto-lock)
+    document.getElementById('openManagerBtn').addEventListener('click', () => {
+      if (managerUnlocked) {
+        document.getElementById('managerFolderPanel').classList.toggle('open');
+        return;
+      }
+      document.getElementById('managerPinInput').value = '';
+      document.getElementById('pinError').textContent = '';
+      document.getElementById('pinModal').classList.add('open');
+      setTimeout(() => document.getElementById('managerPinInput').focus(), 50);
+    });
+
+    document.getElementById('cancelPinBtn').addEventListener('click', () => {
+      document.getElementById('pinModal').classList.remove('open');
+    });
+
+    document.getElementById('submitPinBtn').addEventListener('click', () => {
+      const entered = document.getElementById('managerPinInput').value.trim();
+      if (entered === MANAGER_PIN) {
+        managerUnlocked = true;
+        document.getElementById('pinModal').classList.remove('open');
+        document.getElementById('managerFolderPanel').classList.add('open');
+        renderManagerFolder();
+      } else {
+        document.getElementById('pinError').textContent = 'Invalid PIN. Enter 1234 to unlock.';
+      }
+    });
+
+    document.getElementById('managerPinInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('submitPinBtn').click();
+    });
+
+    document.getElementById('lockManagerBtn').addEventListener('click', () => {
+      managerUnlocked = false;
+      document.getElementById('managerFolderPanel').classList.remove('open');
+    });
+
+    // Template Download
+    document.getElementById('downloadTemplateBtn').addEventListener('click', function() {
+      const wb = XLSX.utils.book_new();
+      const stockTemplateRows = [{
+        'Location Code': 'MAI', 'Item Code': '516061CLUGAA00', 'LOT Number': '2ED000048',
+        'Gross Weight': 11.126, 'Unit Weight': 11.126, 'Quantity': 1, 'Actual Quantity': 1,
+        'Product Category': 'C', 'Product Pricing Type': 'PLAIN', 'design': 'Images'
+      }];
+      const recallTemplateRows = [{
+        'Location Code': 'MAI', 'Item Code': '512757SIOAEB08', 'LOT Number': '2BA411749',
+        'Gross Weight': 7.656, 'Unit Weight': 7.656, 'Quantity': 1, 'Actual Quantity': 1,
+        'Product Category': 'S', 'Product Pricing Type': 'STUD', 'design': 'Images'
+      }];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stockTemplateRows), 'stock');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(recallTemplateRows), 'recall');
+      XLSX.writeFile(wb, 'Recall_Upload_Template.xlsx');
+    });
+
+    function hydrateRecords(records, keepExisting = false) {
+      stockRecords = records.map((r, idx) => {
+        const c7 = get7thLetter(r.itemCode);
+        const category = (r.category || c7 || 'NA').trim().toUpperCase();
+        return {
+          ...r,
+          id: idx + 1,
+          c7,
+          category,
+          key: makeKey(r.itemCode, r.lot)
+        };
+      });
+      if (!keepExisting) {
+        storedKeys.clear();
+        managerEdits = {};
+        persistState();
+      }
+      const recallCount = stockRecords.filter(x => x.isRecall).length;
+      document.getElementById('count-stock').textContent = stockRecords.length;
+      document.getElementById('count-recall-match').textContent = recallCount;
+      document.getElementById('count-non-recall').textContent = stockRecords.length - recallCount;
+
+      updateStoredSummary();
+      populateDropdowns();
+      renderCategoryStrip();
+      renderManagerFolder();
+      applyFilters();
+    }
+
     document.getElementById('excelFile').addEventListener('change', function(e) {
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = function(evt) {
+      reader.onload = async function(evt) {
         const wb = XLSX.read(evt.target.result, { type: 'array' });
-        allRecords = [];
-        selectedIds.clear();
-        let uid = 1;
-
-        wb.SheetNames.forEach(sheetName => {
-          const normalized = sheetName.trim().toLowerCase();
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
-          rows.forEach(r => {
-            const itemCode = String(r['Item Code'] || '').trim();
-            if (!itemCode) return;
-            allRecords.push({
-              id: uid++,
-              sheet: normalized,
-              location: String(r['Location Code'] || '').trim(),
-              itemCode,
-              lot: String(r['LOT Number'] || '').trim(),
-              grossWt: parseFloat(r['Gross Weight']) || 0,
-              unitWt: parseFloat(r['Unit Weight']) || 0,
-              qty: parseInt(r['Quantity'], 10) || 1,
-              actualQty: parseInt(r['Actual Quantity'], 10) || 1,
-              category: String(r['Product Category'] || '').trim(),
-              pricing: String(r['Product Pricing Type'] || '').trim()
-            });
+        const recallSheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === 'recall');
+        const recallKeySet = new Set();
+        if (recallSheetName) {
+          XLSX.utils.sheet_to_json(wb.Sheets[recallSheetName], { defval: '' }).forEach(r => {
+            const ic = String(r['Item Code'] || '').trim();
+            const lt = String(r['LOT Number'] || '').trim();
+            if (ic) recallKeySet.add(makeKey(ic, lt));
+          });
+        }
+        const stockSheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === 'stock') || wb.SheetNames[0];
+        const stockRows = XLSX.utils.sheet_to_json(wb.Sheets[stockSheetName], { defval: '' });
+        const parsed = [];
+        stockRows.forEach(r => {
+          const itemCode = String(r['Item Code'] || '').trim();
+          const lot = String(r['LOT Number'] || '').trim();
+          if (!itemCode) return;
+          const isRecallMatch = recallKeySet.has(makeKey(itemCode, lot));
+          parsed.push({
+            isRecall: isRecallMatch,
+            statusLabel: isRecallMatch ? 'RECALL' : 'IN STOCK',
+            location: String(r['Location Code'] || '').trim(),
+            itemCode, lot,
+            grossWt: parseFloat(r['Gross Weight']) || 0,
+            unitWt: parseFloat(r['Unit Weight']) || 0,
+            qty: parseInt(r['Quantity'], 10) || 1,
+            actualQty: parseInt(r['Actual Quantity'], 10) || 1,
+            category: String(r['Product Category'] || '').trim(),
+            pricing: String(r['Product Pricing Type'] || '').trim()
           });
         });
-
-        document.getElementById('count-recall').textContent = allRecords.filter(x => x.sheet === 'recall').length;
-        document.getElementById('count-stock').textContent = allRecords.filter(x => x.sheet === 'stock').length;
-        document.getElementById('count-all').textContent = allRecords.length;
-
-        updateSelectionUI();
-        populateDropdowns();
-        applyFilters();
+        await saveRecordsToDB(parsed);
+        hydrateRecords(parsed, false);
+        broadcastState('local');
       };
       reader.readAsArrayBuffer(file);
     });
 
-    function populateDropdowns() {
-      const scope = activeSheet === 'all' ? allRecords : allRecords.filter(x => x.sheet === activeSheet);
-      const catCounts = {};
-      const pricingSet = new Set();
+    document.getElementById('removeExcelBtn').addEventListener('click', async function() {
+      await clearRecordsFromDB();
+      document.getElementById('excelFile').value = '';
+      stockRecords = []; filteredRecords = [];
+      storedKeys.clear(); managerEdits = {};
+      persistState();
+      document.getElementById('count-stock').textContent = '0';
+      document.getElementById('count-recall-match').textContent = '0';
+      document.getElementById('count-non-recall').textContent = '0';
+      document.getElementById('categoryFilter').innerHTML = '<option value="">All Categories</option>';
+      document.getElementById('pricingFilter').innerHTML = '<option value="">All Pricing Types</option>';
+      document.getElementById('categoryStrip').innerHTML = '<span class="meta">Excel removed. Upload an Excel file to classify categories.</span>';
+      document.getElementById('loadMoreBtn').style.display = 'none';
+      document.getElementById('summaryText').textContent = 'Excel removed. Upload an Excel file to view products.';
+      document.getElementById('productGrid').innerHTML = '<div class="empty">Excel data removed. Upload a file to load products.</div>';
+      updateStoredSummary(); renderManagerFolder(); broadcastState('local');
+    });
 
+    function getScopeRecords() {
+      if (activeView === 'recall_only') return stockRecords.filter(x => x.isRecall);
+      if (activeView === 'non_recall') return stockRecords.filter(x => !x.isRecall);
+      return stockRecords;
+    }
+
+    function renderCategoryStrip() {
+      const strip = document.getElementById('categoryStrip');
+      if (stockRecords.length === 0) return;
+      const scope = activeView === 'recall_only' ? stockRecords.filter(x => x.isRecall) : stockRecords;
+      const activeCat = document.getElementById('categoryFilter').value;
+      const map = {};
+      scope.forEach(r => {
+        const c = r.category || 'NA';
+        if (!map[c]) map[c] = { qty: 0, stored: 0 };
+        map[c].qty += r.qty;
+        if (storedKeys.has(r.key)) map[c].stored += 1;
+      });
+      const cats = Object.keys(map).sort((a, b) => map[b].qty - map[a].qty);
+      strip.innerHTML = cats.map(c => {
+        const isAct = activeCat === c;
+        const hasStored = map[c].stored > 0;
+        return `<button class="cat-chip ${isAct ? 'active' : ''} ${hasStored ? 'has-sel' : ''}" onclick="filterByCategoryChip('${c}')">${getCategoryLabel(c)}: Qty ${map[c].qty}${hasStored ? ` (${map[c].stored} stored)` : ''}</button>`;
+      }).join('');
+    }
+
+    function filterByCategoryChip(cat) {
+      const sel = document.getElementById('categoryFilter');
+      sel.value = sel.value === cat ? '' : cat;
+      renderCategoryStrip();
+      applyFilters();
+    }
+
+    function populateDropdowns() {
+      const scope = getScopeRecords();
+      const catCounts = {}; const pricingSet = new Set();
       scope.forEach(r => {
         if (r.category) catCounts[r.category] = (catCounts[r.category] || 0) + 1;
         if (r.pricing) pricingSet.add(r.pricing);
       });
-
       const catSelect = document.getElementById('categoryFilter');
       const prevCat = catSelect.value;
       catSelect.innerHTML = '<option value="">All Categories</option>';
       Object.keys(catCounts).sort().forEach(cat => {
         const opt = document.createElement('option');
-        opt.value = cat;
-        opt.textContent = `${cat} (${catCounts[cat]})`;
+        opt.value = cat; opt.textContent = `${getCategoryLabel(cat)} (${catCounts[cat]})`;
         catSelect.appendChild(opt);
       });
       if (catCounts[prevCat]) catSelect.value = prevCat;
@@ -380,25 +708,23 @@
       priceSelect.innerHTML = '<option value="">All Pricing Types</option>';
       Array.from(pricingSet).sort().forEach(p => {
         const opt = document.createElement('option');
-        opt.value = p;
-        opt.textContent = p;
+        opt.value = p; opt.textContent = p;
         priceSelect.appendChild(opt);
       });
       if (pricingSet.has(prevPrice)) priceSelect.value = prevPrice;
     }
 
     function applyFilters() {
-      const status = document.getElementById('statusFilter').value;
+      const scope = getScopeRecords();
+      const hideStored = document.getElementById('hideStoredSelect').value === 'hide';
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
       const cat = document.getElementById('categoryFilter').value;
       const pricing = document.getElementById('pricingFilter').value;
       const minWt = parseFloat(document.getElementById('minWt').value);
       const maxWt = parseFloat(document.getElementById('maxWt').value);
 
-      filteredRecords = allRecords.filter(r => {
-        if (activeSheet !== 'all' && r.sheet !== activeSheet) return false;
-        if (status === 'selected' && !selectedIds.has(r.id)) return false;
-        if (status === 'pending' && selectedIds.has(r.id)) return false;
+      filteredRecords = scope.filter(r => {
+        if (hideStored && storedKeys.has(r.key)) return false;
         if (cat && r.category !== cat) return false;
         if (pricing && r.pricing !== pricing) return false;
         if (!isNaN(minWt) && r.unitWt < minWt) return false;
@@ -406,78 +732,177 @@
         if (q && !r.itemCode.toLowerCase().includes(q) && !r.lot.toLowerCase().includes(q)) return false;
         return true;
       });
-
       renderLimit = 60;
       renderGrid();
     }
 
-    function toggleSelect(id, event) {
-      if (event) event.stopPropagation();
-      if (selectedIds.has(id)) {
-        selectedIds.delete(id);
-      } else {
-        selectedIds.add(id);
+    // Confirm popup when ticking Select option below image
+    function onCheckboxClick(key, checkboxEl) {
+      if (storedKeys.has(key)) {
+        checkboxEl.checked = true;
+        alert('This product is already stored in Store Manager Folder. Only Store Manager (PIN 1234) can edit or remove it.');
+        return;
       }
-      updateSelectionUI();
-      if (document.getElementById('statusFilter').value !== 'all') {
-        applyFilters();
-      } else {
-        const card = document.querySelector(`.card[data-id="${id}"]`);
-        if (card) {
-          card.classList.toggle('selected', selectedIds.has(id));
-          const cb = card.querySelector('.select-check');
-          if (cb) cb.checked = selectedIds.has(id);
-        }
-      }
+      checkboxEl.checked = false;
+      const rec = stockRecords.find(r => r.key === key);
+      if (!rec) return;
+      pendingConfirmKey = key;
+      document.getElementById('confirmSelectDetails').innerHTML =
+        `Item Code: <strong>${rec.itemCode}</strong><br>LOT Number: <strong>${rec.lot}</strong><br>7th Letter / Category: <strong>${getCategoryLabel(rec.category)}</strong><br>Unit Weight: <strong>${rec.unitWt.toFixed(3)} g</strong>`;
+      document.getElementById('confirmSelectModal').classList.add('open');
     }
 
-    function updateSelectionUI() {
-      const count = selectedIds.size;
-      document.getElementById('selectedCount').textContent = count;
-      document.getElementById('exportExcelBtn').disabled = count === 0;
+    document.getElementById('cancelConfirmBtn').addEventListener('click', () => {
+      pendingConfirmKey = null;
+      document.getElementById('confirmSelectModal').classList.remove('open');
+    });
+
+    document.getElementById('confirmStoreBtn').addEventListener('click', () => {
+      if (!pendingConfirmKey) return;
+      const rec = stockRecords.find(r => r.key === pendingConfirmKey);
+      storedKeys.add(pendingConfirmKey);
+      if (rec && !managerEdits[pendingConfirmKey]) {
+        managerEdits[pendingConfirmKey] = { qty: rec.qty, remark: '' };
+      }
+      pendingConfirmKey = null;
+      document.getElementById('confirmSelectModal').classList.remove('open');
+      persistState();
+      updateStoredSummary();
+      renderCategoryStrip();
+      renderManagerFolder();
+      applyFilters();
+      broadcastState('local');
+    });
+
+    function removeFromManagerFolder(key) {
+      if (!managerUnlocked) {
+        alert('Unlock Store Manager Folder with PIN 1234 first.');
+        return;
+      }
+      storedKeys.delete(key);
+      delete managerEdits[key];
+      persistState();
+      updateStoredSummary();
+      renderCategoryStrip();
+      renderManagerFolder();
+      applyFilters();
+      broadcastState('local');
+    }
+
+    function updateManagerEdit(key, field, value) {
+      if (!managerUnlocked) return;
+      const rec = stockRecords.find(r => r.key === key);
+      if (!managerEdits[key]) managerEdits[key] = { qty: rec ? rec.qty : 1, remark: '' };
+      if (field === 'qty') managerEdits[key].qty = Math.max(0, parseInt(value, 10) || 0);
+      if (field === 'remark') managerEdits[key].remark = value;
+      persistState();
+      broadcastState('local');
+    }
+
+    function renderManagerFolder() {
+      const container = document.getElementById('managerFolderContent');
+      if (!managerUnlocked) { container.innerHTML = ''; return; }
+      const chosen = stockRecords.filter(r => storedKeys.has(r.key));
+      if (chosen.length === 0) {
+        container.innerHTML = '<div class="meta" style="margin-top:10px;">No confirmed designs in Store Manager Folder yet.</div>';
+        return;
+      }
+      const groups = {};
+      chosen.forEach(item => {
+        const c = item.category || 'NA';
+        if (!groups[c]) groups[c] = [];
+        groups[c].push(item);
+      });
+      const cats = Object.keys(groups).sort();
+      container.innerHTML = cats.map(c => {
+        const items = groups[c];
+        const sumQty = items.reduce((s, x) => s + (managerEdits[x.key]?.qty ?? x.qty), 0);
+        const sumWt = items.reduce((s, x) => s + x.unitWt, 0).toFixed(3);
+        return `
+          <div class="mgr-cat-group">
+            <div class="mgr-cat-header">
+              <span>Folder: ${getCategoryLabel(c)} (${items.length} designs | Transfer Qty: ${sumQty} | Wt: ${sumWt} g)</span>
+            </div>
+            <table class="mgr-table">
+              <thead>
+                <tr>
+                  <th>Item Code</th><th>LOT Number</th><th>7th Letter</th><th>Unit Wt</th>
+                  <th>Editable Qty</th><th>Manager Remark</th><th>Remove</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${items.map(it => {
+                  const ed = managerEdits[it.key] || { qty: it.qty, remark: '' };
+                  return `
+                    <tr>
+                      <td><strong>${it.itemCode}</strong></td>
+                      <td>${it.lot}</td>
+                      <td>${it.c7 || '-'}</td>
+                      <td>${it.unitWt.toFixed(3)} g</td>
+                      <td><input class="mgr-input" type="number" min="0" value="${ed.qty}" onchange="updateManagerEdit('${it.key}','qty',this.value)" /></td>
+                      <td><input class="mgr-remark" type="text" value="${(ed.remark || '').replace(/"/g, '&quot;')}" placeholder="Transfer note..." onchange="updateManagerEdit('${it.key}','remark',this.value)" /></td>
+                      <td><button class="btn-danger-sm" onclick="removeFromManagerFolder('${it.key}')">Remove</button></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateStoredSummary() {
+      const chosen = stockRecords.filter(r => storedKeys.has(r.key));
+      const totalWt = chosen.reduce((sum, r) => sum + r.unitWt, 0).toFixed(3);
+      const catSet = new Set(chosen.map(r => r.category || 'NA'));
+      document.getElementById('storedCountNum').textContent = chosen.length;
+      document.getElementById('storedWeightNum').textContent = totalWt;
+      document.getElementById('storedCatCountNum').textContent = catSet.size;
+      document.getElementById('exportExcelBtn').disabled = chosen.length === 0;
     }
 
     function renderGrid() {
       const grid = document.getElementById('productGrid');
       const loadMoreBtn = document.getElementById('loadMoreBtn');
+      if (stockRecords.length === 0) {
+        grid.innerHTML = '<div class="empty">No Excel loaded. Upload your Excel file above to view products.</div>';
+        loadMoreBtn.style.display = 'none'; return;
+      }
+      const scope = getScopeRecords();
       const totalWt = filteredRecords.reduce((sum, r) => sum + r.unitWt, 0).toFixed(3);
       const totalQty = filteredRecords.reduce((sum, r) => sum + r.qty, 0);
-      const pendingCount = allRecords.filter(r => (activeSheet === 'all' || r.sheet === activeSheet) && !selectedIds.has(r.id)).length;
-
       document.getElementById('summaryText').textContent =
-        `Showing ${Math.min(renderLimit, filteredRecords.length)} of ${filteredRecords.length} | Selected: ${selectedIds.size} | Pending: ${pendingCount} | Qty: ${totalQty} | Unit Wt: ${totalWt} g`;
-
-      if (filteredRecords.length === 0) {
-        grid.innerHTML = '<div class="empty">No matching products found.</div>';
-        loadMoreBtn.style.display = 'none';
-        return;
-      }
-
+        `Showing ${Math.min(renderLimit, filteredRecords.length)} of ${filteredRecords.length} | Stored in Manager: ${storedKeys.size} | Qty: ${totalQty} | Unit Wt: ${totalWt} g`;
+      if (filteredRecords.length === 0) { grid.innerHTML = '<div class="empty">No matching products found.</div>'; loadMoreBtn.style.display = 'none'; return; }
       const slice = filteredRecords.slice(0, renderLimit);
       grid.innerHTML = slice.map(r => {
-        const isSel = selectedIds.has(r.id);
+        const isStored = storedKeys.has(r.key);
         return `
-          <div class="card ${isSel ? 'selected' : ''}" data-id="${r.id}" onclick="toggleSelect(${r.id})">
+          <div class="card ${r.isRecall ? 'is-recall' : ''} ${isStored ? 'stored-locked' : ''}" data-key="${r.key}">
             <div class="img-wrap">
-              <span class="badge-sheet ${r.sheet === 'recall' ? 'badge-recall' : 'badge-stock'}">${r.sheet}</span>
+              <span class="${r.isRecall ? 'badge-recall-flag' : 'badge-normal-flag'}">${r.statusLabel}</span>
               <span class="badge-cat">Cat: ${r.category}</span>
-              <input type="checkbox" class="select-check" ${isSel ? 'checked' : ''} onclick="toggleSelect(${r.id}, event)" />
               <img src="${getDesignUrl(r.itemCode)}" alt="${r.itemCode}" loading="lazy" onerror="handleImgError(this)" />
             </div>
             <div class="card-body">
               <div class="item-code">${r.itemCode}</div>
-              <div class="meta">LOT: <strong>${r.lot}</strong> | Loc: ${r.location}</div>
+              <div class="meta">LOT: <strong>${r.lot}</strong> | 7th: <strong>${r.c7 || '-'}</strong> | Loc: ${r.location}</div>
               <div>Unit Wt: <strong>${r.unitWt.toFixed(3)} g</strong> | Gross: ${r.grossWt.toFixed(3)} g</div>
               <div class="meta">Qty: ${r.qty} | ${r.pricing}</div>
+              <div class="select-footer">
+                ${isStored
+                  ? `<span class="locked-tag">Stored (PIN 1234 to Edit)</span>`
+                  : `<label class="tick-label"><input type="checkbox" onclick="onCheckboxClick('${r.key}', this)" /> Select</label>`
+                }
+              </div>
             </div>
           </div>
         `;
       }).join('');
-
       loadMoreBtn.style.display = filteredRecords.length > renderLimit ? 'block' : 'none';
     }
 
-    // Fetch image as Base64 for Excel embedding
     async function fetchImageBase64(url) {
       try {
         const res = await fetch(url);
@@ -488,121 +913,110 @@
           reader.onloadend = () => resolve(reader.result.split(',')[1]);
           reader.readAsDataURL(blob);
         });
-      } catch {
-        return null;
-      }
+      } catch { return null; }
     }
 
-    // Download Selected Items as Excel with Embedded Images
-    document.getElementById('exportExcelBtn').addEventListener('click', async function() {
-      const btn = this;
-      const chosen = allRecords.filter(r => selectedIds.has(r.id));
+    async function exportStoredWorkbook(filenamePrefix) {
+      const chosen = stockRecords.filter(r => storedKeys.has(r.key));
       if (chosen.length === 0) return;
-
-      btn.disabled = true;
-      btn.textContent = `Preparing Excel (${chosen.length} items)...`;
-
       const workbook = new ExcelJS.Workbook();
-      const sheet = workbook.addWorksheet('Selected Products');
-
+      const sheet = workbook.addWorksheet('Store Manager Folder');
       sheet.columns = [
         { header: 'S.No', key: 'sno', width: 7 },
-        { header: 'Source', key: 'sheet', width: 10 },
+        { header: 'Category', key: 'category', width: 14 },
+        { header: '7th Letter', key: 'c7', width: 10 },
+        { header: 'Recall Status', key: 'status', width: 14 },
         { header: 'Location Code', key: 'location', width: 14 },
         { header: 'Item Code', key: 'itemCode', width: 18 },
         { header: 'LOT Number', key: 'lot', width: 14 },
-        { header: 'Category', key: 'category', width: 11 },
         { header: 'Pricing Type', key: 'pricing', width: 15 },
-        { header: 'Gross Weight', key: 'grossWt', width: 14 },
         { header: 'Unit Weight', key: 'unitWt', width: 14 },
-        { header: 'Quantity', key: 'qty', width: 10 },
+        { header: 'Transfer Qty', key: 'qty', width: 13 },
+        { header: 'Manager Remark', key: 'remark', width: 22 },
         { header: 'Design Image', key: 'design', width: 18 }
       ];
-
       sheet.getRow(1).font = { bold: true };
-
-      for (let i = 0; i < chosen.length; i++) {
-        const item = chosen[i];
+      const sorted = [...chosen].sort((a, b) => a.category.localeCompare(b.category));
+      for (let i = 0; i < sorted.length; i++) {
+        const item = sorted[i];
+        const ed = managerEdits[item.key] || { qty: item.qty, remark: '' };
         const rowNumber = i + 2;
         const row = sheet.addRow({
-          sno: i + 1,
-          sheet: item.sheet.toUpperCase(),
-          location: item.location,
-          itemCode: item.itemCode,
-          lot: item.lot,
-          category: item.category,
-          pricing: item.pricing,
-          grossWt: item.grossWt,
-          unitWt: item.unitWt,
-          qty: item.qty,
-          design: ''
+          sno: i + 1, category: getCategoryLabel(item.category), c7: item.c7,
+          status: item.statusLabel, location: item.location, itemCode: item.itemCode,
+          lot: item.lot, pricing: item.pricing, unitWt: item.unitWt,
+          qty: ed.qty, remark: ed.remark, design: ''
         });
-        row.height = 75;
-        row.alignment = { vertical: 'middle' };
-
+        row.height = 75; row.alignment = { vertical: 'middle' };
         const b64 = await fetchImageBase64(getDesignUrl(item.itemCode));
         if (b64) {
           const imgId = workbook.addImage({ base64: b64, extension: 'jpeg' });
-          sheet.addImage(imgId, {
-            tl: { col: 10, row: rowNumber - 1 },
-            ext: { width: 90, height: 90 }
-          });
+          sheet.addImage(imgId, { tl: { col: 11, row: rowNumber - 1 }, ext: { width: 90, height: 90 } });
         } else {
-          row.getCell(11).value = getDesignUrl(item.itemCode);
+          row.getCell(12).value = getDesignUrl(item.itemCode);
         }
       }
-
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `Selected_Products_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.download = `${filenamePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
       link.click();
+    }
 
-      btn.textContent = 'Download Selected Excel + Images';
-      btn.disabled = false;
+    document.getElementById('exportExcelBtn').addEventListener('click', async function() {
+      this.disabled = true;
+      await exportStoredWorkbook('Store_Manager_Recall_Stored');
+      this.disabled = false;
+    });
+
+    document.getElementById('mgrExportBtn').addEventListener('click', async function() {
+      if (!managerUnlocked) return;
+      this.disabled = true;
+      await exportStoredWorkbook('Store_Manager_Folder_Editable');
+      this.disabled = false;
+    });
+
+    document.getElementById('connectRoomBtn').addEventListener('click', () => {
+      connectCrossLaptopRoom(document.getElementById('syncRoomInput').value);
+      broadcastState('local');
     });
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        activeSheet = btn.dataset.sheet;
-        populateDropdowns();
-        applyFilters();
+        activeView = btn.dataset.view;
+        populateDropdowns(); renderCategoryStrip(); applyFilters();
       });
     });
 
-    document.getElementById('selectFilteredBtn').addEventListener('click', () => {
-      filteredRecords.forEach(r => selectedIds.add(r.id));
-      updateSelectionUI();
-      applyFilters();
-    });
-
-    document.getElementById('clearSelectionBtn').addEventListener('click', () => {
-      selectedIds.clear();
-      updateSelectionUI();
-      applyFilters();
-    });
-
-    ['statusFilter', 'searchInput', 'categoryFilter', 'pricingFilter', 'minWt', 'maxWt'].forEach(id => {
-      document.getElementById(id).addEventListener('input', applyFilters);
+    ['hideStoredSelect', 'searchInput', 'categoryFilter', 'pricingFilter', 'minWt', 'maxWt'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => { renderCategoryStrip(); applyFilters(); });
+      document.getElementById(id).addEventListener('change', () => { renderCategoryStrip(); applyFilters(); });
     });
 
     document.getElementById('resetBtn').addEventListener('click', () => {
-      document.getElementById('statusFilter').value = 'all';
-      document.getElementById('searchInput').value = '';
-      document.getElementById('categoryFilter').value = '';
-      document.getElementById('pricingFilter').value = '';
-      document.getElementById('minWt').value = '';
-      document.getElementById('maxWt').value = '';
-      applyFilters();
+      ['searchInput', 'categoryFilter', 'pricingFilter', 'minWt', 'maxWt'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('hideStoredSelect').value = 'hide';
+      renderCategoryStrip(); applyFilters();
     });
 
-    document.getElementById('loadMoreBtn').addEventListener('click', () => {
-      renderLimit += 60;
-      renderGrid();
-    });
+    document.getElementById('loadMoreBtn').addEventListener('click', () => { renderLimit += 60; renderGrid(); });
+
+    (async function initApp() {
+      try {
+        storedKeys = new Set(JSON.parse(localStorage.getItem(STORAGE_STORED_KEY) || '[]'));
+        managerEdits = JSON.parse(localStorage.getItem(STORAGE_EDITS_KEY) || '{}');
+        const savedRoom = localStorage.getItem(STORAGE_ROOM_KEY) || '';
+        if (savedRoom) { document.getElementById('syncRoomInput').value = savedRoom; connectCrossLaptopRoom(savedRoom); }
+        const savedRecords = await loadRecordsFromDB();
+        if (savedRecords.length > 0) hydrateRecords(savedRecords, true);
+        else renderGrid();
+      } catch { renderGrid(); }
+    })();
   </script>
 </body>
 </html>
