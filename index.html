@@ -502,7 +502,9 @@
       if (!activePassKey) return;
       const topic = encodeURIComponent(topicForPassKey(activePassKey));
       if (includeRecords && recallRecords.length > 0) {
-        const chunks = chunkArray(recallRecords, 35);
+        const CHUNK_SIZE = 20;
+        const CHUNK_DELAY_MS = 350;
+        const chunks = chunkArray(recallRecords, CHUNK_SIZE);
         for (let i = 0; i < chunks.length; i++) {
           const pkt = {
             ...basePayload,
@@ -512,10 +514,22 @@
             records: chunks[i]
           };
           await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: JSON.stringify(pkt) }).catch(() => {});
+          if (i < chunks.length - 1) {
+            await new Promise(r => setTimeout(r, CHUNK_DELAY_MS));
+          }
         }
       } else {
         fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: JSON.stringify({ ...basePayload, type: 'state_only' }) }).catch(() => {});
       }
+    }
+
+    function requestRoomSnapshot() {
+      if (!activePassKey) return;
+      const topic = encodeURIComponent(topicForPassKey(activePassKey));
+      fetch(`https://ntfy.sh/${topic}`, {
+        method: 'POST',
+        body: JSON.stringify({ sender: CLIENT_ID, passKey: activePassKey, type: 'snapshot_request', ts: Date.now() })
+      }).catch(() => {});
     }
 
     let incomingChunks = {};
@@ -523,6 +537,10 @@
     async function applyRemoteState(dataObj, source) {
       if (!dataObj || dataObj.sender === CLIENT_ID) return;
       if (activePassKey && dataObj.passKey && dataObj.passKey !== activePassKey) return;
+      if (dataObj.type === 'snapshot_request' && !isGuestJoin && recallRecords.length > 0) {
+        broadcastState(true);
+        return;
+      }
 
       if (dataObj.type === 'records_chunk' && Array.isArray(dataObj.records)) {
         const batchId = `${dataObj.sender}_${dataObj.ts}`;
@@ -616,8 +634,12 @@
           applyRemoteState(dataObj, 'remote');
         } catch {}
       };
+      requestRoomSnapshot();
       fetchLatestFromRoom();
-      pollTimer = setInterval(fetchLatestFromRoom, 6000);
+      pollTimer = setInterval(() => {
+        if (recallRecords.length === 0 && isGuestJoin) requestRoomSnapshot();
+        fetchLatestFromRoom();
+      }, 6000);
     }
 
     // Separate Option 1: Set Pass Key (Owner)
