@@ -166,6 +166,15 @@
     .filter-group label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
     .filter-group input, .filter-group select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; }
     .stats-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 0.9rem; font-weight: 600; }
+    .cat-drill-bar {
+      display: none; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; background: #fff; border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;
+    }
+    .cat-drill-bar.open { display: flex; }
+    .cat-drill-title { font-size: 1.05rem; font-weight: 800; color: var(--primary); }
+    .folder-view-hidden { display: none !important; }
+
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
     .card {
       background: var(--card); border: 2px solid var(--border); border-radius: 10px;
@@ -238,22 +247,11 @@
           <button class="btn btn-clear" id="lockManagerBtn">Lock Folder</button>
         </div>
       </div>
-      <div class="scan-toolbar">
-        <button class="btn btn-secondary" id="toggleScannerBtn">Enable Barcode Scanner</button>
-        <input type="text" id="barcodeScanInput" placeholder="Scan Item Code or ItemCode|LOT (e.g. 512757SIOAEB08|2BA411749)" autocomplete="off" />
-        <button class="btn btn-primary" id="verifyScanBtn">Verify Scan</button>
-        <button class="btn btn-clear" id="clearVerifyBtn">Reset Scan Status</button>
-        <span class="scan-feedback info" id="scanFeedback">Scanner idle — click Enable Barcode Scanner to auto-focus.</span>
-      </div>
-      <div class="count-pills" style="margin-top:8px;">
-        <div class="count-pill pill-stored">Scanned Match: <span id="scannedCountNum">0</span></div>
-        <div class="count-pill pill-selected">Mismatch: <span id="mismatchCountNum">0</span></div>
-        <div class="count-pill">Pending Scan: <span id="pendingScanCountNum">0</span></div>
-      </div>
+
       <div id="managerFolderContent"></div>
     </div>
 
-    <div class="panel">
+    <div class="panel" id="folderPanel">
       <div class="panel-header">
         <h2 class="panel-title">Category Recall Folders &amp; Pass Key Live Sync</h2>
         <div class="sync-bar">
@@ -284,48 +282,60 @@
       </div>
     </div>
 
-    <div class="top-bar">
-      <div class="tabs" id="viewTabs">
-        <button class="tab-btn active" data-view="recall_only">Recall Only (<span id="count-recall-match">0</span>)</button>
+    <div class="cat-drill-bar" id="catDrillBar">
+      <div>
+        <div class="cat-drill-title" id="catDrillTitle">Category Variants</div>
+        <div class="meta" id="catDrillMeta">Viewing recall variants inside this category.</div>
       </div>
       <div class="action-btns">
-        <select id="hideStoredSelect" style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-weight:600;">
-          <option value="hide">Hide Stored Items (Locked)</option>
-          <option value="show">Show Stored Items (Read-Only)</option>
-        </select>
+        <button class="btn btn-secondary" id="backToFoldersBtn">← Back to Category Folders</button>
       </div>
     </div>
 
-    <div class="filters">
-      <div class="filter-group">
-        <label>Search Item Code / LOT</label>
-        <input type="text" id="searchInput" placeholder="e.g. 51W2A1CAI or 2EA..." />
+    <div id="categoryVariantsSection" class="folder-view-hidden">
+      <div class="top-bar">
+        <div class="tabs" id="viewTabs">
+          <button class="tab-btn active" data-view="recall_only">Recall Only (<span id="count-recall-match">0</span>)</button>
+        </div>
+        <div class="action-btns">
+          <select id="hideStoredSelect" style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-weight:600;">
+            <option value="hide">Hide Stored Items (Locked)</option>
+            <option value="show">Show Stored Items (Read-Only)</option>
+          </select>
+        </div>
       </div>
-      <div class="filter-group">
-        <label>Category Folder</label>
-        <select id="categoryFilter"><option value="">All Categories</option></select>
-      </div>
-      <div class="filter-group">
-        <label>Pricing Type</label>
-        <select id="pricingFilter"><option value="">All Pricing Types</option></select>
-      </div>
-      <div class="filter-group">
-        <label>Min Unit Weight (g)</label>
-        <input type="number" id="minWt" step="0.01" placeholder="0.00" />
-      </div>
-      <div class="filter-group">
-        <label>Max Unit Weight (g)</label>
-        <input type="number" id="maxWt" step="0.01" placeholder="150.00" />
-      </div>
-    </div>
 
-    <div class="stats-bar">
-      <div id="summaryText">No Excel loaded. Upload your Excel file above (stays saved per Pass Key across refresh).</div>
-      <button class="btn btn-clear" id="resetBtn">Reset Filters</button>
-    </div>
+      <div class="filters">
+        <div class="filter-group">
+          <label>Search Item Code / LOT</label>
+          <input type="text" id="searchInput" placeholder="e.g. 51W2A1CAI or 2EA..." />
+        </div>
+        <div class="filter-group">
+          <label>Category Folder</label>
+          <select id="categoryFilter"><option value="">All Categories</option></select>
+        </div>
+        <div class="filter-group">
+          <label>Pricing Type</label>
+          <select id="pricingFilter"><option value="">All Pricing Types</option></select>
+        </div>
+        <div class="filter-group">
+          <label>Min Unit Weight (g)</label>
+          <input type="number" id="minWt" step="0.01" placeholder="0.00" />
+        </div>
+        <div class="filter-group">
+          <label>Max Unit Weight (g)</label>
+          <input type="number" id="maxWt" step="0.01" placeholder="150.00" />
+        </div>
+      </div>
 
-    <div class="grid" id="productGrid"></div>
-    <button class="load-more" id="loadMoreBtn" style="display:none;">Load More</button>
+      <div class="stats-bar">
+        <div id="summaryText">No Excel loaded. Upload your Excel file above (stays saved per Pass Key across refresh).</div>
+        <button class="btn btn-clear" id="resetBtn">Reset Filters</button>
+      </div>
+
+      <div class="grid" id="productGrid"></div>
+      <button class="load-more" id="loadMoreBtn" style="display:none;">Load More</button>
+    </div>
   </div>
 
   <div class="modal-backdrop" id="createPassKeyModal">
@@ -830,10 +840,34 @@
       }).join('');
     }
 
+    let openedCategory = '';
+
+    function syncFolderDrillView() {
+      const folderPanel = document.getElementById('folderPanel');
+      const drillBar = document.getElementById('catDrillBar');
+      const variantsSection = document.getElementById('categoryVariantsSection');
+      const hasCat = Boolean(openedCategory);
+
+      if (folderPanel) folderPanel.classList.toggle('folder-view-hidden', hasCat);
+      if (drillBar) drillBar.classList.toggle('open', hasCat);
+      if (variantsSection) variantsSection.classList.toggle('folder-view-hidden', !hasCat);
+
+      if (hasCat) {
+        const items = recallRecords.filter(r => (r.category || 'NA') === openedCategory);
+        const qtySum = items.reduce((s, x) => s + x.qty, 0);
+        document.getElementById('catDrillTitle').textContent = `Folder: ${getCategoryLabel(openedCategory)}`;
+        document.getElementById('catDrillMeta').textContent = `${items.length} recall variants | Total Qty: ${qtySum}`;
+      }
+    }
+
     function selectCategoryFolder(cat) {
+      openedCategory = String(cat || '').trim().toUpperCase();
       const sel = document.getElementById('categoryFilter');
-      sel.value = sel.value === cat ? '' : cat;
-      renderCategoryFolders(); applyFilters();
+      sel.value = openedCategory;
+      renderCategoryFolders();
+      applyFilters();
+      syncFolderDrillView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function populateDropdowns() {
@@ -909,105 +943,8 @@
       persistState(activePassKey); broadcastState(false);
     }
 
-    function updateScanCounts() {
-      const chosen = recallRecords.filter(r => storedKeys.has(r.key));
-      let scanned = 0, mismatch = 0, pending = 0;
-      chosen.forEach(r => {
-        const st = scanStatusMap[r.key];
-        if (st === 'scanned') scanned++;
-        else if (st === 'mismatch') mismatch++;
-        else pending++;
-      });
-      const sEl = document.getElementById('scannedCountNum');
-      const mEl = document.getElementById('mismatchCountNum');
-      const pEl = document.getElementById('pendingScanCountNum');
-      if (sEl) sEl.textContent = scanned;
-      if (mEl) mEl.textContent = mismatch;
-      if (pEl) pEl.textContent = pending;
-    }
-
-    function setScanStatus(key, status) {
-      if (!managerUnlocked) { alert('Unlock Store Manager Folder first.'); return; }
-      if (status === 'clear') delete scanStatusMap[key];
-      else scanStatusMap[key] = status;
-      persistState(activePassKey);
-      updateScanCounts();
-      renderManagerFolder();
-      broadcastState(false);
-    }
-
-    function setScanFeedback(text, kind = 'info') {
-      const el = document.getElementById('scanFeedback');
-      if (!el) return;
-      el.textContent = text;
-      el.className = `scan-feedback ${kind}`;
-    }
-
-    function playScanTone(ok) {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = ok ? 'sine' : 'sawtooth';
-        osc.frequency.value = ok ? 880 : 240;
-        gain.gain.value = 0.08;
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => { osc.stop(); ctx.close(); }, ok ? 120 : 260);
-      } catch {}
-    }
-
-    function processBarcodeScan(rawValue) {
-      const raw = String(rawValue || '').trim();
-      if (!raw) return;
-      if (!managerUnlocked) {
-        setScanFeedback('Unlock Store Manager Folder (PIN) before scanning.', 'err');
-        return;
-      }
-      const chosen = recallRecords.filter(r => storedKeys.has(r.key));
-      if (chosen.length === 0) {
-        setScanFeedback('No stored items in Store Manager Folder to verify.', 'err');
-        return;
-      }
-
-      // Support formats: "ITEMCODE|LOT", "ITEMCODE,LOT", "ITEMCODE LOT", or "ITEMCODE"
-      const parts = raw.split(/[|,	\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
-      const scannedCode = parts[0] || '';
-      const scannedLot = parts[1] || '';
-
-      let match = null;
-      if (scannedCode && scannedLot) {
-        match = chosen.find(r => r.itemCode.toUpperCase() === scannedCode && r.lot.toUpperCase() === scannedLot);
-      } else {
-        match = chosen.find(r => r.itemCode.toUpperCase() === scannedCode || r.lot.toUpperCase() === scannedCode);
-      }
-
-      if (match) {
-        scanStatusMap[match.key] = 'scanned';
-        persistState(activePassKey);
-        updateScanCounts();
-        renderManagerFolder();
-        broadcastState(false);
-        playScanTone(true);
-        setScanFeedback(`MATCHED & MARKED SCANNED: ${match.itemCode} | LOT ${match.lot}`, 'ok');
-      } else {
-        // Record mismatch against first matching item code if LOT differed, else log as mismatch alert
-        const codeOnly = chosen.find(r => r.itemCode.toUpperCase() === scannedCode);
-        if (codeOnly) {
-          scanStatusMap[codeOnly.key] = 'mismatch';
-          persistState(activePassKey);
-          updateScanCounts();
-          renderManagerFolder();
-          broadcastState(false);
-        }
-        playScanTone(false);
-        setScanFeedback(`MISMATCH: "${raw}" does not match stored Item Code & LOT in Manager Folder.`, 'err');
-      }
-    }
-
     function renderManagerFolder() {
       const container = document.getElementById('managerFolderContent');
-      updateScanCounts();
       if (!managerUnlocked) { container.innerHTML = ''; return; }
       const chosen = recallRecords.filter(r => storedKeys.has(r.key));
       if (chosen.length === 0) { container.innerHTML = '<div class="meta" style="margin-top:10px;">No confirmed designs in Store Manager Folder yet.</div>'; return; }
@@ -1019,17 +956,10 @@
         const sumWt = items.reduce((s, x) => s + x.unitWt, 0).toFixed(3);
         return `<div class="mgr-cat-group">
           <div class="mgr-cat-header"><span>Folder: ${getCategoryLabel(c)} (${items.length} designs | Transfer Qty: ${sumQty} | Wt: ${sumWt} g)</span></div>
-          <table class="mgr-table"><thead><tr><th>Item Code</th><th>LOT Number</th><th>7th</th><th>Unit Wt</th><th>Status</th><th>Editable Qty</th><th>Manager Remark</th><th>Remove</th></tr></thead><tbody>
+          <table class="mgr-table"><thead><tr><th>Item Code</th><th>LOT Number</th><th>7th</th><th>Unit Wt</th><th>Editable Qty</th><th>Manager Remark</th><th>Remove</th></tr></thead><tbody>
             ${items.map(it => {
               const ed = managerEdits[it.key] || { qty: it.qty, remark: '' };
-              const st = scanStatusMap[it.key] || 'pending';
-              const badge = st === 'scanned'
-                ? '<span class="verify-badge verify-scanned">Scanned</span>'
-                : (st === 'mismatch'
-                  ? '<span class="verify-badge verify-mismatch">Mismatch</span>'
-                  : '<span class="verify-badge verify-pending">Pending</span>');
               return `<tr><td><strong>${it.itemCode}</strong></td><td>${it.lot}</td><td>${it.c7 || '-'}</td><td>${it.unitWt.toFixed(3)} g</td>
-                <td>${badge}</td>
                 <td><input class="mgr-input" type="number" min="0" value="${ed.qty}" onchange="updateManagerEdit('${it.key}','qty',this.value)" /></td>
                 <td><input class="mgr-remark" type="text" value="${(ed.remark || '').replace(/"/g, '&quot;')}" placeholder="Transfer note..." onchange="updateManagerEdit('${it.key}','remark',this.value)" /></td>
                 <td><button class="btn-danger-sm" onclick="removeFromManagerFolder('${it.key}')">Remove</button></td></tr>`;
@@ -1123,41 +1053,7 @@
     }
 
 
-    document.getElementById('toggleScannerBtn').addEventListener('click', function() {
-      scannerArmed = !scannerArmed;
-      this.textContent = scannerArmed ? 'Scanner Active (Auto-Focus)' : 'Enable Barcode Scanner';
-      const inp = document.getElementById('barcodeScanInput');
-      if (scannerArmed) {
-        inp.focus();
-        setScanFeedback('Scanner armed — scan barcode into input box (auto-verifies on Enter).', 'ok');
-      } else {
-        setScanFeedback('Scanner paused.', 'info');
-      }
-    });
 
-    document.getElementById('verifyScanBtn').addEventListener('click', function() {
-      const inp = document.getElementById('barcodeScanInput');
-      processBarcodeScan(inp.value);
-      inp.value = '';
-      if (scannerArmed) inp.focus();
-    });
-
-    document.getElementById('barcodeScanInput').addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        processBarcodeScan(this.value);
-        this.value = '';
-      }
-    });
-
-    document.getElementById('clearVerifyBtn').addEventListener('click', function() {
-      if (!managerUnlocked) { alert('Unlock Store Manager Folder first.'); return; }
-      scanStatusMap = {};
-      persistState(activePassKey);
-      renderManagerFolder();
-      broadcastState(false);
-      setScanFeedback('All scan statuses reset to Pending.', 'info');
-    });
 
     document.getElementById('exportExcelBtn').addEventListener('click', async function() { this.disabled = true; await exportStoredWorkbook('Store_Manager_Recall_Stored'); this.disabled = false; });
     document.getElementById('mgrExportBtn').addEventListener('click', async function() { if (!managerUnlocked) return; this.disabled = true; await exportStoredWorkbook('Store_Manager_Folder_Editable'); this.disabled = false; });
@@ -1165,8 +1061,18 @@
       document.getElementById(id).addEventListener('input', () => { renderCategoryFolders(); applyFilters(); });
       document.getElementById(id).addEventListener('change', () => { renderCategoryFolders(); applyFilters(); });
     });
+    document.getElementById('backToFoldersBtn').addEventListener('click', () => {
+      openedCategory = '';
+      document.getElementById('categoryFilter').value = '';
+      syncFolderDrillView();
+      renderCategoryFolders();
+      applyFilters();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
     document.getElementById('resetBtn').addEventListener('click', () => {
-      ['searchInput', 'categoryFilter', 'pricingFilter', 'minWt', 'maxWt'].forEach(id => { document.getElementById(id).value = ''; });
+      ['searchInput', 'pricingFilter', 'minWt', 'maxWt'].forEach(id => { document.getElementById(id).value = ''; });
+      if (!openedCategory) document.getElementById('categoryFilter').value = '';
       document.getElementById('hideStoredSelect').value = 'hide';
       renderCategoryFolders(); applyFilters();
     });
