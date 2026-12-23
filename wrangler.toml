@@ -1,0 +1,7 @@
+name = "recall"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "RECALL_ROOMS"
+id = "e6d5104dfe8a47fbbeb903895271d2a9"
