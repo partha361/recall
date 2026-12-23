@@ -550,7 +550,7 @@
     }
 
     let scanStatusMap = {}; // key -> 'scanned' | 'mismatch'
-    let scannerArmed = false;
+    let scannerArmed = true;
 
     function persistState(pk = activePassKey) {
       const prefix = roomStoragePrefix(pk);
@@ -1005,7 +1005,6 @@
       persistState(activePassKey); broadcastState(false);
     }
 
-    let scannerArmed = true;
     let allMatchedNotified = false;
 
     function updateManagerScanUI() {
