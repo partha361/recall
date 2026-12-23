@@ -488,11 +488,52 @@
     let lastRemoteUpdatedAt = 0;
 
     const IMAGE_BASE = 'https://jewbridge.titanjew.in/CatalogImages/api/ImageFetch/?Type=ProductImages&ImageName=';
-    const CATEGORY_NAMES = {
+    // Dynamically loaded from ./product%20category.xlsx on GitHub Pages
+    const DEFAULT_CATEGORY_NAMES = {
       'C': 'Chain / Necklace', 'V': 'Haram / Necklace Set', 'D': 'Pendant / Earring',
       'S': 'Stud / Earrings', 'P': 'Pendant', 'B': 'Bangle', 'F': 'Finger Ring',
       'J': 'Jewellery Set', 'I': 'Idol / Coin', 'H': 'Haram', 'N': 'Nose Pin', 'Z': 'Coin / Bar'
     };
+    let CATEGORY_NAMES = { ...DEFAULT_CATEGORY_NAMES };
+    let categoryMasterLoaded = false;
+
+    async function loadProductCategoryExcel() {
+      try {
+        const res = await fetch('./product%20category.xlsx?v=' + Date.now());
+        if (!res.ok) return;
+        const buf = await res.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const map = {};
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          if (!row || row.length < 2) continue;
+          const k = String(row[0] ?? '').trim().toUpperCase();
+          const v = String(row[1] ?? '').trim();
+          // Skip header row
+          if (!k || !v) continue;
+          if (i === 0 && (k.length > 2 || /code|letter|cat|sl/i.test(k))) continue;
+          if (k.length === 1) {
+            map[k] = v;
+          } else if (row.length >= 3) {
+            // In case columns are [S.No, Code, Classification]
+            const k2 = String(row[1] ?? '').trim().toUpperCase();
+            const v2 = String(row[2] ?? '').trim();
+            if (k2.length === 1 && v2) map[k2] = v2;
+          }
+        }
+        if (Object.keys(map).length > 0) {
+          CATEGORY_NAMES = map;
+          categoryMasterLoaded = true;
+          if (recallRecords.length > 0) {
+            hydrateRecords(recallRecords, true);
+          }
+        }
+      } catch (e) {
+        console.warn('Could not load product category.xlsx:', e);
+      }
+    }
 
     function getCategoryLabel(code) {
       const c = String(code || '').trim().toUpperCase();
@@ -817,8 +858,10 @@
     function hydrateRecords(records, keepExisting = false) {
       recallRecords = records.map((r, idx) => {
         const c7 = get7thLetter(r.itemCode);
-        const category = (r.category || c7 || 'NA').trim().toUpperCase();
-        return { ...r, id: idx + 1, c7, category, isRecall: true, statusLabel: 'RECALL', key: makeKey(r.itemCode, r.lot) };
+        const excelCat = String(r.category || '').trim().toUpperCase();
+        // Primary classification from 7th letter matched against product category.xlsx
+        const category = (c7 && CATEGORY_NAMES[c7]) ? c7 : (c7 || excelCat || 'NA');
+        return { ...r, id: idx + 1, c7, category, excelCat, isRecall: true, statusLabel: 'RECALL', key: makeKey(r.itemCode, r.lot) };
       });
       if (!keepExisting) { storedKeys.clear(); managerEdits = {}; persistState(activePassKey); }
       document.getElementById('count-recall-match').textContent = recallRecords.length;
@@ -1286,6 +1329,7 @@
 
     (async function initApp() {
       try {
+        await loadProductCategoryExcel();
         const savedWorkerUrl = getWorkerBaseUrl();
         if (savedWorkerUrl) document.getElementById('workerUrlInput').value = savedWorkerUrl;
         const savedPassKey = localStorage.getItem(STORAGE_ACTIVE_PASSKEY) || '';
