@@ -76,7 +76,6 @@
     .pill-selected { background: #fff5f5; border-color: #fca5a5; color: var(--primary); }
     .pill-stored { background: #dcfce7; border-color: #86efac; color: #166534; }
 
-    /* Category Folders Grid (Recall Images Only) */
     .folder-grid {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
       gap: 14px; margin-top: 10px;
@@ -103,7 +102,6 @@
       background: #fff; border: 1px dashed #cbd5e1; border-radius: 4px; font-size: 0.7rem; color: var(--muted);
     }
 
-    /* Store Manager Folder (PIN Hidden Until Unlocked; No Auto-Lock) */
     .manager-panel {
       border: 2px solid #d97706; background: #fffbeb;
       border-radius: 10px; padding: 14px; margin-bottom: 14px; display: none;
@@ -170,7 +168,6 @@
     .load-more { display: block; margin: 20px auto; padding: 10px 24px; background: var(--primary); color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
     .empty { grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: var(--muted); }
 
-    /* Modals */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
       display: none; align-items: center; justify-content: center; z-index: 999;
@@ -206,12 +203,12 @@
   </header>
 
   <div class="container">
-    <!-- PIN-Protected Store Manager Folder (No Auto-Lock; Editable Only Inside Folder) -->
+    <!-- PIN-Protected Store Manager Folder -->
     <div class="manager-panel" id="managerFolderPanel">
       <div class="panel-header">
         <div>
           <h2 class="panel-title">Store Manager Folder (Unlocked — Editable Access, No Auto-Lock)</h2>
-          <div class="meta">Stored designs grouped category-wise with editable quantities, remarks, and remove controls.</div>
+          <div class="meta">Stored designs grouped category-wise for the active Pass Key with editable quantities, remarks, and remove controls.</div>
         </div>
         <div class="action-btns">
           <button class="btn btn-export" id="mgrExportBtn">Download Manager Excel + Images</button>
@@ -226,11 +223,12 @@
       <div class="panel-header">
         <h2 class="panel-title">Category Recall Folders &amp; Pass Key Live Sync</h2>
         <div class="sync-bar">
-          <span class="sync-status" id="syncStatusBadge">Pass Key Required</span>
+          <span class="sync-status" id="syncStatusBadge">No Active Pass Key</span>
           <label for="syncRoomInput"><strong>Pass Key:</strong></label>
           <input type="password" id="syncRoomInput" placeholder="Enter Pass Key" autocomplete="off" />
-          <button class="btn btn-primary" id="setPassKeyBtn">Set Pass Key</button>
+          <button class="btn btn-primary" id="createPassKeyBtn">Create Pass Key</button>
           <button class="btn btn-secondary" id="joinPassKeyBtn">Join Pass Key</button>
+          <button class="btn btn-clear" id="resetPassKeyBtn" title="Clear active pass key session">Reset Key</button>
         </div>
       </div>
       <div class="panel-header" style="margin-top: 10px;">
@@ -248,7 +246,7 @@
         <div class="meta"><strong>Category-Wise Recall Folders (Recall Images Only):</strong> Click a folder to filter recall images</div>
       </div>
       <div class="folder-grid" id="categoryFolderGrid">
-        <div class="meta">Upload Excel (or join with Pass Key) to view category folders with recall images.</div>
+        <div class="meta">Upload Excel or create/join a Pass Key to view category folders with recall images.</div>
       </div>
     </div>
 
@@ -288,7 +286,7 @@
     </div>
 
     <div class="stats-bar">
-      <div id="summaryText">No Excel loaded. Upload your Excel file above (stays saved across refresh until you click Remove Excel).</div>
+      <div id="summaryText">No Excel loaded. Upload your Excel file above (stays saved per Pass Key across refresh).</div>
       <button class="btn btn-clear" id="resetBtn">Reset Filters</button>
     </div>
 
@@ -296,11 +294,25 @@
     <button class="load-more" id="loadMoreBtn" style="display:none;">Load More</button>
   </div>
 
+  <!-- Create Pass Key Modal -->
+  <div class="modal-backdrop" id="createPassKeyModal">
+    <div class="modal-box">
+      <h3>Create Unique Pass Key</h3>
+      <div class="meta" style="line-height:1.45;">Create a unique Pass Key for your uploaded Excel. Each Pass Key keeps its own isolated recall list and Store Manager Folder.</div>
+      <input type="text" id="createPassKeyInput" placeholder="e.g. MAI-RECALL-2026" autocomplete="off" />
+      <div class="action-btns" style="justify-content:center;">
+        <button class="btn btn-primary" id="confirmCreatePassKeyBtn">Create &amp; Broadcast</button>
+        <button class="btn btn-clear" id="cancelCreatePassKeyBtn">Cancel</button>
+      </div>
+      <div id="createPassKeyError" style="color:#b91c1c; font-size:0.82rem; font-weight:700; margin-top:8px;"></div>
+    </div>
+  </div>
+
   <!-- Join Pass Key Modal -->
   <div class="modal-backdrop" id="joinPassKeyModal">
     <div class="modal-box">
       <h3>Join Pass Key</h3>
-      <div class="meta" style="line-height:1.45;">Enter the Pass Key created by the uploader to fetch and view the shared recall images live. (Upload folder stays hidden.)</div>
+      <div class="meta" style="line-height:1.45;">Enter the Pass Key created by the uploader to fetch and view their shared recall images live. (Upload controls stay hidden.)</div>
       <input type="password" id="joinPassKeyInput" placeholder="Enter Pass Key" autocomplete="off" />
       <div class="action-btns" style="justify-content:center;">
         <button class="btn btn-primary" id="confirmJoinPassKeyBtn">Join &amp; Fetch Live</button>
@@ -352,13 +364,11 @@
     }, true);
 
     const CLIENT_ID = 'client_' + Math.random().toString(36).slice(2, 10);
-    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('recall_live_sync_v5') : null;
-    const STORAGE_STORED_KEY = 'recall_stored_keys_v5';
-    const STORAGE_EDITS_KEY = 'recall_mgr_edits_v5';
-    const STORAGE_PASSKEY_KEY = 'recall_passkey_v5';
-    const STORAGE_ROLE_KEY = 'recall_role_v5'; // 'owner' | 'guest'
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('recall_live_sync_v6') : null;
+    const STORAGE_ACTIVE_PASSKEY = 'recall_active_passkey_v6';
+    const STORAGE_ACTIVE_ROLE = 'recall_active_role_v6';
 
-    let recallRecords = [];      // Recall items only (live stock variant images are NOT shown)
+    let recallRecords = [];
     let filteredRecords = [];
     let storedKeys = new Set();
     let managerEdits = {};
@@ -369,7 +379,7 @@
     let managerUnlocked = false;
     let activePassKey = '';
     let isGuestJoin = false;
-    let lastSyncTs = 0;
+    let incomingChunks = {};
 
     const IMAGE_BASE = 'https://jewbridge.titanjew.in/CatalogImages/api/ImageFetch/?Type=ProductImages&ImageName=';
 
@@ -393,9 +403,29 @@
       return CATEGORY_NAMES[c] ? `${c} (${CATEGORY_NAMES[c]})` : (c || 'NA');
     }
 
+    // Per-Key namespacing helpers
+    function topicForPassKey(pk) {
+      const clean = String(pk || '').trim();
+      if (!clean) return 'default';
+      let hash = 0;
+      for (let i = 0; i < clean.length; i++) {
+        hash = ((hash << 5) - hash) + clean.charCodeAt(i);
+        hash |= 0;
+      }
+      return `partha361-recall-pk-v6-${Math.abs(hash)}`;
+    }
+
+    function roomStoragePrefix(pk) {
+      return `recall_room_${topicForPassKey(pk)}_`;
+    }
+
+    function dbRecordKey(pk) {
+      return `records_${topicForPassKey(pk)}`;
+    }
+
     function openDB() {
       return new Promise((resolve, reject) => {
-        const req = indexedDB.open('RecallCatalogDB_v5', 1);
+        const req = indexedDB.open('RecallCatalogDB_v6', 1);
         req.onupgradeneeded = () => {
           const db = req.result;
           if (!db.objectStoreNames.contains('state')) db.createObjectStore('state');
@@ -405,34 +435,51 @@
       });
     }
 
-    async function saveRecordsToDB(records) {
+    async function saveRecordsToDB(records, pk = activePassKey) {
       const db = await openDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction('state', 'readwrite');
-        tx.objectStore('state').put(records, 'recallRecords');
+        tx.objectStore('state').put(records, dbRecordKey(pk));
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
     }
 
-    async function loadRecordsFromDB() {
+    async function loadRecordsFromDB(pk = activePassKey) {
       const db = await openDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction('state', 'readonly');
-        const req = tx.objectStore('state').get('recallRecords');
+        const req = tx.objectStore('state').get(dbRecordKey(pk));
         req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
         req.onerror = () => reject(req.error);
       });
     }
 
-    async function clearRecordsFromDB() {
+    async function clearRecordsFromDB(pk = activePassKey) {
       const db = await openDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction('state', 'readwrite');
-        tx.objectStore('state').delete('recallRecords');
+        tx.objectStore('state').delete(dbRecordKey(pk));
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+    }
+
+    function persistState(pk = activePassKey) {
+      const prefix = roomStoragePrefix(pk);
+      localStorage.setItem(`${prefix}stored`, JSON.stringify(Array.from(storedKeys)));
+      localStorage.setItem(`${prefix}edits`, JSON.stringify(managerEdits));
+    }
+
+    function loadPersistedRoomSelection(pk = activePassKey) {
+      const prefix = roomStoragePrefix(pk);
+      try {
+        storedKeys = new Set(JSON.parse(localStorage.getItem(`${prefix}stored`) || '[]'));
+        managerEdits = JSON.parse(localStorage.getItem(`${prefix}edits`) || '{}');
+      } catch {
+        storedKeys = new Set();
+        managerEdits = {};
+      }
     }
 
     function makeKey(itemCode, lotNumber) {
@@ -464,22 +511,6 @@
       else document.body.classList.remove('guest-mode');
     }
 
-    function persistState() {
-      localStorage.setItem(STORAGE_STORED_KEY, JSON.stringify(Array.from(storedKeys)));
-      localStorage.setItem(STORAGE_EDITS_KEY, JSON.stringify(managerEdits));
-    }
-
-    function topicForPassKey(pk) {
-      const clean = String(pk || '').trim();
-      if (!clean) return '';
-      let hash = 0;
-      for (let i = 0; i < clean.length; i++) {
-        hash = ((hash << 5) - hash) + clean.charCodeAt(i);
-        hash |= 0;
-      }
-      return `partha361-recall-pk-v5-${Math.abs(hash)}`;
-    }
-
     function chunkArray(arr, size) {
       const out = [];
       for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -488,7 +519,6 @@
 
     async function broadcastState(includeRecords = false) {
       const ts = Date.now();
-      lastSyncTs = ts;
       const basePayload = {
         sender: CLIENT_ID,
         passKey: activePassKey,
@@ -496,7 +526,7 @@
         edits: managerEdits,
         ts
       };
-      if (channel) {
+      if (channel && activePassKey) {
         channel.postMessage({ ...basePayload, records: includeRecords ? recallRecords : null });
       }
       if (!activePassKey) return;
@@ -519,7 +549,10 @@
           }
         }
       } else {
-        fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: JSON.stringify({ ...basePayload, type: 'state_only' }) }).catch(() => {});
+        fetch(`https://ntfy.sh/${topic}`, {
+          method: 'POST',
+          body: JSON.stringify({ ...basePayload, type: 'state_only' })
+        }).catch(() => {});
       }
     }
 
@@ -532,11 +565,9 @@
       }).catch(() => {});
     }
 
-    let incomingChunks = {};
-
     async function applyRemoteState(dataObj, source) {
       if (!dataObj || dataObj.sender === CLIENT_ID) return;
-      if (activePassKey && dataObj.passKey && dataObj.passKey !== activePassKey) return;
+      if (!activePassKey || dataObj.passKey !== activePassKey) return;
       if (dataObj.type === 'snapshot_request' && !isGuestJoin && recallRecords.length > 0) {
         broadcastState(true);
         return;
@@ -552,17 +583,17 @@
             merged.push(...(incomingChunks[batchId].parts[i] || []));
           }
           delete incomingChunks[batchId];
-          await saveRecordsToDB(merged);
+          await saveRecordsToDB(merged, activePassKey);
           hydrateRecords(merged, true);
         }
       } else if (Array.isArray(dataObj.records) && dataObj.records.length > 0) {
-        await saveRecordsToDB(dataObj.records);
+        await saveRecordsToDB(dataObj.records, activePassKey);
         hydrateRecords(dataObj.records, true);
       }
 
       if (Array.isArray(dataObj.stored)) storedKeys = new Set(dataObj.stored);
       if (dataObj.edits && typeof dataObj.edits === 'object') managerEdits = dataObj.edits;
-      persistState();
+      persistState(activePassKey);
       updateStoredSummary();
       renderCategoryFolders();
       renderManagerFolder();
@@ -597,30 +628,35 @@
     }
 
     window.addEventListener('storage', (ev) => {
-      if ([STORAGE_STORED_KEY, STORAGE_EDITS_KEY].includes(ev.key)) {
-        try {
-          storedKeys = new Set(JSON.parse(localStorage.getItem(STORAGE_STORED_KEY) || '[]'));
-          managerEdits = JSON.parse(localStorage.getItem(STORAGE_EDITS_KEY) || '{}');
-          updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
-        } catch {}
+      if (!activePassKey) return;
+      const prefix = roomStoragePrefix(activePassKey);
+      if (ev.key === `${prefix}stored` || ev.key === `${prefix}edits`) {
+        loadPersistedRoomSelection(activePassKey);
+        updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
       }
     });
 
-    function connectPassKeyRoom(pk, asGuest = false) {
+    function disconnectRoom() {
       if (roomEventSource) { roomEventSource.close(); roomEventSource = null; }
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      incomingChunks = {};
+    }
+
+    function connectPassKeyRoom(pk, asGuest = false) {
+      disconnectRoom();
       activePassKey = (pk || '').trim();
-      localStorage.setItem(STORAGE_PASSKEY_KEY, activePassKey);
-      localStorage.setItem(STORAGE_ROLE_KEY, asGuest ? 'guest' : 'owner');
       isGuestJoin = asGuest;
+      localStorage.setItem(STORAGE_ACTIVE_PASSKEY, activePassKey);
+      localStorage.setItem(STORAGE_ACTIVE_ROLE, asGuest ? 'guest' : 'owner');
       applyRoleUI();
 
       const badge = document.getElementById('syncStatusBadge');
       if (!activePassKey) {
-        badge.textContent = 'Pass Key Required';
+        badge.textContent = 'No Active Pass Key';
         badge.classList.remove('live');
         return;
       }
+
       const topic = encodeURIComponent(topicForPassKey(activePassKey));
       roomEventSource = new EventSource(`https://ntfy.sh/${topic}/sse`);
       roomEventSource.onopen = () => {
@@ -634,28 +670,60 @@
           applyRemoteState(dataObj, 'remote');
         } catch {}
       };
-      requestRoomSnapshot();
-      fetchLatestFromRoom();
+
+      if (asGuest) {
+        requestRoomSnapshot();
+        fetchLatestFromRoom();
+      }
       pollTimer = setInterval(() => {
         if (recallRecords.length === 0 && isGuestJoin) requestRoomSnapshot();
         fetchLatestFromRoom();
       }, 6000);
     }
 
-    // Separate Option 1: Set Pass Key (Owner)
-    document.getElementById('setPassKeyBtn').addEventListener('click', () => {
-      const pk = document.getElementById('syncRoomInput').value.trim();
-      if (!pk) { alert('Enter a Pass Key to set.'); return; }
-      connectPassKeyRoom(pk, false);
-      broadcastState(recallRecords.length > 0);
+    // Create Unique Pass Key (Owner)
+    async function createUniquePassKey(newKey) {
+      const clean = String(newKey || '').trim();
+      if (!clean) return;
+      disconnectRoom();
+      activePassKey = clean;
+      isGuestJoin = false;
+      document.getElementById('syncRoomInput').value = clean;
+      loadPersistedRoomSelection(clean);
+      if (recallRecords.length > 0) {
+        await saveRecordsToDB(recallRecords, clean);
+      }
+      connectPassKeyRoom(clean, false);
+      await broadcastState(recallRecords.length > 0);
+    }
+
+    document.getElementById('createPassKeyBtn').addEventListener('click', () => {
+      document.getElementById('createPassKeyInput').value = document.getElementById('syncRoomInput').value.trim();
+      document.getElementById('createPassKeyError').textContent = '';
+      document.getElementById('createPassKeyModal').classList.add('open');
+      setTimeout(() => document.getElementById('createPassKeyInput').focus(), 50);
     });
 
-    // Separate Option 2: Join Pass Key (Guest - hides upload folder & fetches live)
+    document.getElementById('cancelCreatePassKeyBtn').addEventListener('click', () => {
+      document.getElementById('createPassKeyModal').classList.remove('open');
+    });
+
+    document.getElementById('confirmCreatePassKeyBtn').addEventListener('click', async () => {
+      const pk = document.getElementById('createPassKeyInput').value.trim();
+      if (!pk) {
+        document.getElementById('createPassKeyError').textContent = 'Please enter a unique Pass Key.';
+        return;
+      }
+      document.getElementById('createPassKeyModal').classList.remove('open');
+      await createUniquePassKey(pk);
+    });
+
+    // Join Pass Key (Guest - hides upload controls & fetches per-key data)
     document.getElementById('joinPassKeyBtn').addEventListener('click', () => {
-      const current = document.getElementById('syncRoomInput').value.trim();
-      document.getElementById('joinPassKeyInput').value = current;
+      document.getElementById('joinPassKeyInput').value = '';
       document.getElementById('joinPassKeyError').textContent = '';
       document.getElementById('joinPassKeyModal').classList.add('open');
+      setTimeout(() => document.getElementById('joinPassKeyInput').focus(), 50);
     });
 
     document.getElementById('cancelJoinPassKeyBtn').addEventListener('click', () => {
@@ -670,8 +738,28 @@
       }
       document.getElementById('syncRoomInput').value = pk;
       document.getElementById('joinPassKeyModal').classList.remove('open');
+      loadPersistedRoomSelection(pk);
+      const localForKey = await loadRecordsFromDB(pk);
+      recallRecords = localForKey;
+      hydrateRecords(localForKey, true);
       connectPassKeyRoom(pk, true);
       await fetchLatestFromRoom();
+    });
+
+    // Reset Active Pass Key (does not erase uploaded Excel unless you click Remove Excel)
+    document.getElementById('resetPassKeyBtn').addEventListener('click', async () => {
+      disconnectRoom();
+      activePassKey = '';
+      isGuestJoin = false;
+      localStorage.removeItem(STORAGE_ACTIVE_PASSKEY);
+      localStorage.removeItem(STORAGE_ACTIVE_ROLE);
+      document.getElementById('syncRoomInput').value = '';
+      applyRoleUI();
+      loadPersistedRoomSelection('');
+      const badge = document.getElementById('syncStatusBadge');
+      badge.textContent = 'No Active Pass Key';
+      badge.classList.remove('live');
+      updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
     });
 
     // Store Manager PIN controls (NO auto-lock)
@@ -735,7 +823,7 @@
         const category = (r.category || c7 || 'NA').trim().toUpperCase();
         return { ...r, id: idx + 1, c7, category, isRecall: true, statusLabel: 'RECALL', key: makeKey(r.itemCode, r.lot) };
       });
-      if (!keepExisting) { storedKeys.clear(); managerEdits = {}; persistState(); }
+      if (!keepExisting) { storedKeys.clear(); managerEdits = {}; persistState(activePassKey); }
       document.getElementById('count-recall-match').textContent = recallRecords.length;
 
       updateStoredSummary(); populateDropdowns(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
@@ -782,18 +870,20 @@
           });
         });
 
-        await saveRecordsToDB(parsed);
+        await saveRecordsToDB(parsed, activePassKey);
         hydrateRecords(parsed, false);
-        broadcastState(true);
+        if (activePassKey) {
+          broadcastState(true);
+        }
       };
       reader.readAsArrayBuffer(file);
     });
 
     document.getElementById('removeExcelBtn').addEventListener('click', async function() {
-      await clearRecordsFromDB();
+      await clearRecordsFromDB(activePassKey);
       document.getElementById('excelFile').value = '';
       recallRecords = []; filteredRecords = []; storedKeys.clear(); managerEdits = {};
-      persistState();
+      persistState(activePassKey);
       document.getElementById('count-recall-match').textContent = '0';
       document.getElementById('categoryFilter').innerHTML = '<option value="">All Categories</option>';
       document.getElementById('pricingFilter').innerHTML = '<option value="">All Pricing Types</option>';
@@ -916,14 +1006,14 @@
       if (rec && !managerEdits[pendingConfirmKey]) managerEdits[pendingConfirmKey] = { qty: rec.qty, remark: '' };
       pendingConfirmKey = null;
       document.getElementById('confirmSelectModal').classList.remove('open');
-      persistState(); updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
+      persistState(activePassKey); updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
       broadcastState(false);
     });
 
     function removeFromManagerFolder(key) {
       if (!managerUnlocked) { alert('Unlock Store Manager Folder first.'); return; }
       storedKeys.delete(key); delete managerEdits[key];
-      persistState(); updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
+      persistState(activePassKey); updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
       broadcastState(false);
     }
 
@@ -933,7 +1023,7 @@
       if (!managerEdits[key]) managerEdits[key] = { qty: rec ? rec.qty : 1, remark: '' };
       if (field === 'qty') managerEdits[key].qty = Math.max(0, parseInt(value, 10) || 0);
       if (field === 'remark') managerEdits[key].remark = value;
-      persistState(); broadcastState(false);
+      persistState(activePassKey); broadcastState(false);
     }
 
     function renderManagerFolder() {
@@ -1092,12 +1182,14 @@
 
     (async function initApp() {
       try {
-        storedKeys = new Set(JSON.parse(localStorage.getItem(STORAGE_STORED_KEY) || '[]'));
-        managerEdits = JSON.parse(localStorage.getItem(STORAGE_EDITS_KEY) || '{}');
-        const savedPassKey = localStorage.getItem(STORAGE_PASSKEY_KEY) || '';
-        const savedRole = localStorage.getItem(STORAGE_ROLE_KEY) || 'owner';
-        const savedRecords = await loadRecordsFromDB();
+        const savedPassKey = localStorage.getItem(STORAGE_ACTIVE_PASSKEY) || '';
+        const savedRole = localStorage.getItem(STORAGE_ACTIVE_ROLE) || 'owner';
+        activePassKey = savedPassKey;
+        isGuestJoin = savedPassKey ? (savedRole === 'guest') : false;
+        applyRoleUI();
 
+        loadPersistedRoomSelection(activePassKey);
+        const savedRecords = await loadRecordsFromDB(activePassKey);
         if (savedRecords.length > 0) {
           hydrateRecords(savedRecords, true);
         } else {
@@ -1106,9 +1198,7 @@
 
         if (savedPassKey) {
           document.getElementById('syncRoomInput').value = savedPassKey;
-          connectPassKeyRoom(savedPassKey, savedRole === 'guest');
-        } else if (savedRecords.length === 0) {
-          document.getElementById('joinPassKeyModal').classList.add('open');
+          connectPassKeyRoom(savedPassKey, isGuestJoin);
         }
       } catch { renderGrid(); }
     })();
