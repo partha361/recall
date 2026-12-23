@@ -119,6 +119,30 @@
     .mgr-table th, .mgr-table td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
     .mgr-table th { background: #f8fafc; color: var(--muted); }
     .mgr-input { width: 82px; padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.82rem; }
+    .scan-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px;
+      padding: 10px 12px; margin-top: 10px;
+    }
+    .scan-toolbar input {
+      padding: 8px 10px; border: 2px solid #d97706; border-radius: 6px;
+      font-size: 0.9rem; font-weight: 600; min-width: 240px; background: #fff;
+    }
+    .scan-feedback { font-size: 0.84rem; font-weight: 700; padding: 5px 10px; border-radius: 6px; }
+    .scan-feedback.ok { background: #dcfce7; color: #166534; }
+    .scan-feedback.err { background: #fee2e2; color: #991b1b; }
+    .scan-feedback.info { background: #e0f2fe; color: #075985; }
+    .verify-badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px;
+      font-size: 0.74rem; font-weight: 800; text-transform: uppercase;
+    }
+    .verify-pending { background: #f1f5f9; color: #475569; }
+    .verify-scanned { background: #dcfce7; color: #166534; }
+    .verify-mismatch { background: #fee2e2; color: #991b1b; }
+    .mgr-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    .btn-scan-ok { background: #15803d; color: #fff; padding: 4px 8px; border-radius: 5px; font-size: 0.75rem; }
+    .btn-scan-bad { background: #dc2626; color: #fff; padding: 4px 8px; border-radius: 5px; font-size: 0.75rem; }
+
     .mgr-remark { width: 170px; padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.82rem; }
 
     .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
@@ -213,6 +237,18 @@
           <button class="btn btn-export" id="mgrExportBtn">Download Manager Excel + Images</button>
           <button class="btn btn-clear" id="lockManagerBtn">Lock Folder</button>
         </div>
+      </div>
+      <div class="scan-toolbar">
+        <button class="btn btn-secondary" id="toggleScannerBtn">Enable Barcode Scanner</button>
+        <input type="text" id="barcodeScanInput" placeholder="Scan Item Code or ItemCode|LOT (e.g. 512757SIOAEB08|2BA411749)" autocomplete="off" />
+        <button class="btn btn-primary" id="verifyScanBtn">Verify Scan</button>
+        <button class="btn btn-clear" id="clearVerifyBtn">Reset Scan Status</button>
+        <span class="scan-feedback info" id="scanFeedback">Scanner idle — click Enable Barcode Scanner to auto-focus.</span>
+      </div>
+      <div class="count-pills" style="margin-top:8px;">
+        <div class="count-pill pill-stored">Scanned Match: <span id="scannedCountNum">0</span></div>
+        <div class="count-pill pill-selected">Mismatch: <span id="mismatchCountNum">0</span></div>
+        <div class="count-pill">Pending Scan: <span id="pendingScanCountNum">0</span></div>
       </div>
       <div id="managerFolderContent"></div>
     </div>
@@ -442,10 +478,14 @@
       });
     }
 
+    let scanStatusMap = {}; // key -> 'scanned' | 'mismatch'
+    let scannerArmed = false;
+
     function persistState(pk = activePassKey) {
       const prefix = roomStoragePrefix(pk);
       localStorage.setItem(`${prefix}stored`, JSON.stringify(Array.from(storedKeys)));
       localStorage.setItem(`${prefix}edits`, JSON.stringify(managerEdits));
+      localStorage.setItem(`${prefix}scan_status`, JSON.stringify(scanStatusMap));
     }
 
     function loadPersistedRoomSelection(pk = activePassKey) {
@@ -453,7 +493,8 @@
       try {
         storedKeys = new Set(JSON.parse(localStorage.getItem(`${prefix}stored`) || '[]'));
         managerEdits = JSON.parse(localStorage.getItem(`${prefix}edits`) || '{}');
-      } catch { storedKeys = new Set(); managerEdits = {}; }
+        scanStatusMap = JSON.parse(localStorage.getItem(`${prefix}scan_status`) || '{}');
+      } catch { storedKeys = new Set(); managerEdits = {}; scanStatusMap = {}; }
     }
 
     function makeKey(itemCode, lotNumber) {
@@ -495,7 +536,8 @@
       const payload = {
         sender: CLIENT_ID,
         stored: Array.from(storedKeys),
-        edits: managerEdits
+        edits: managerEdits,
+        scanStatus: scanStatusMap
       };
       if (includeRecords) payload.records = recallRecords;
 
@@ -547,6 +589,7 @@
         }
         storedKeys = new Set(Array.isArray(data.stored) ? data.stored : []);
         managerEdits = data.edits && typeof data.edits === 'object' ? data.edits : {};
+        if (data.scanStatus && typeof data.scanStatus === 'object') scanStatusMap = data.scanStatus;
         persistState(activePassKey);
         hydrateRecords(recallRecords, true);
         setSyncBadge(isGuestJoin ? 'Guest Live (Upload Hidden)' : 'Owner Pass Key Active', true);
@@ -565,6 +608,7 @@
         }
         if (Array.isArray(msg.stored)) storedKeys = new Set(msg.stored);
         if (msg.edits && typeof msg.edits === 'object') managerEdits = msg.edits;
+        if (msg.scanStatus && typeof msg.scanStatus === 'object') scanStatusMap = msg.scanStatus;
         persistState(activePassKey);
         hydrateRecords(recallRecords, true);
         setSyncBadge('Live Synced (Tab)', true);
@@ -865,8 +909,105 @@
       persistState(activePassKey); broadcastState(false);
     }
 
+    function updateScanCounts() {
+      const chosen = recallRecords.filter(r => storedKeys.has(r.key));
+      let scanned = 0, mismatch = 0, pending = 0;
+      chosen.forEach(r => {
+        const st = scanStatusMap[r.key];
+        if (st === 'scanned') scanned++;
+        else if (st === 'mismatch') mismatch++;
+        else pending++;
+      });
+      const sEl = document.getElementById('scannedCountNum');
+      const mEl = document.getElementById('mismatchCountNum');
+      const pEl = document.getElementById('pendingScanCountNum');
+      if (sEl) sEl.textContent = scanned;
+      if (mEl) mEl.textContent = mismatch;
+      if (pEl) pEl.textContent = pending;
+    }
+
+    function setScanStatus(key, status) {
+      if (!managerUnlocked) { alert('Unlock Store Manager Folder first.'); return; }
+      if (status === 'clear') delete scanStatusMap[key];
+      else scanStatusMap[key] = status;
+      persistState(activePassKey);
+      updateScanCounts();
+      renderManagerFolder();
+      broadcastState(false);
+    }
+
+    function setScanFeedback(text, kind = 'info') {
+      const el = document.getElementById('scanFeedback');
+      if (!el) return;
+      el.textContent = text;
+      el.className = `scan-feedback ${kind}`;
+    }
+
+    function playScanTone(ok) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = ok ? 'sine' : 'sawtooth';
+        osc.frequency.value = ok ? 880 : 240;
+        gain.gain.value = 0.08;
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, ok ? 120 : 260);
+      } catch {}
+    }
+
+    function processBarcodeScan(rawValue) {
+      const raw = String(rawValue || '').trim();
+      if (!raw) return;
+      if (!managerUnlocked) {
+        setScanFeedback('Unlock Store Manager Folder (PIN) before scanning.', 'err');
+        return;
+      }
+      const chosen = recallRecords.filter(r => storedKeys.has(r.key));
+      if (chosen.length === 0) {
+        setScanFeedback('No stored items in Store Manager Folder to verify.', 'err');
+        return;
+      }
+
+      // Support formats: "ITEMCODE|LOT", "ITEMCODE,LOT", "ITEMCODE LOT", or "ITEMCODE"
+      const parts = raw.split(/[|,	\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+      const scannedCode = parts[0] || '';
+      const scannedLot = parts[1] || '';
+
+      let match = null;
+      if (scannedCode && scannedLot) {
+        match = chosen.find(r => r.itemCode.toUpperCase() === scannedCode && r.lot.toUpperCase() === scannedLot);
+      } else {
+        match = chosen.find(r => r.itemCode.toUpperCase() === scannedCode || r.lot.toUpperCase() === scannedCode);
+      }
+
+      if (match) {
+        scanStatusMap[match.key] = 'scanned';
+        persistState(activePassKey);
+        updateScanCounts();
+        renderManagerFolder();
+        broadcastState(false);
+        playScanTone(true);
+        setScanFeedback(`MATCHED & MARKED SCANNED: ${match.itemCode} | LOT ${match.lot}`, 'ok');
+      } else {
+        // Record mismatch against first matching item code if LOT differed, else log as mismatch alert
+        const codeOnly = chosen.find(r => r.itemCode.toUpperCase() === scannedCode);
+        if (codeOnly) {
+          scanStatusMap[codeOnly.key] = 'mismatch';
+          persistState(activePassKey);
+          updateScanCounts();
+          renderManagerFolder();
+          broadcastState(false);
+        }
+        playScanTone(false);
+        setScanFeedback(`MISMATCH: "${raw}" does not match stored Item Code & LOT in Manager Folder.`, 'err');
+      }
+    }
+
     function renderManagerFolder() {
       const container = document.getElementById('managerFolderContent');
+      updateScanCounts();
       if (!managerUnlocked) { container.innerHTML = ''; return; }
       const chosen = recallRecords.filter(r => storedKeys.has(r.key));
       if (chosen.length === 0) { container.innerHTML = '<div class="meta" style="margin-top:10px;">No confirmed designs in Store Manager Folder yet.</div>'; return; }
@@ -878,13 +1019,24 @@
         const sumWt = items.reduce((s, x) => s + x.unitWt, 0).toFixed(3);
         return `<div class="mgr-cat-group">
           <div class="mgr-cat-header"><span>Folder: ${getCategoryLabel(c)} (${items.length} designs | Transfer Qty: ${sumQty} | Wt: ${sumWt} g)</span></div>
-          <table class="mgr-table"><thead><tr><th>Item Code</th><th>LOT Number</th><th>7th</th><th>Unit Wt</th><th>Editable Qty</th><th>Manager Remark</th><th>Remove</th></tr></thead><tbody>
+          <table class="mgr-table"><thead><tr><th>Item Code</th><th>LOT Number</th><th>7th</th><th>Unit Wt</th><th>Status</th><th>Editable Qty</th><th>Manager Remark</th><th>Verify / Remove</th></tr></thead><tbody>
             ${items.map(it => {
               const ed = managerEdits[it.key] || { qty: it.qty, remark: '' };
+              const st = scanStatusMap[it.key] || 'pending';
+              const badge = st === 'scanned'
+                ? '<span class="verify-badge verify-scanned">Scanned</span>'
+                : (st === 'mismatch'
+                  ? '<span class="verify-badge verify-mismatch">Mismatch</span>'
+                  : '<span class="verify-badge verify-pending">Pending</span>');
               return `<tr><td><strong>${it.itemCode}</strong></td><td>${it.lot}</td><td>${it.c7 || '-'}</td><td>${it.unitWt.toFixed(3)} g</td>
+                <td>${badge}</td>
                 <td><input class="mgr-input" type="number" min="0" value="${ed.qty}" onchange="updateManagerEdit('${it.key}','qty',this.value)" /></td>
                 <td><input class="mgr-remark" type="text" value="${(ed.remark || '').replace(/"/g, '&quot;')}" placeholder="Transfer note..." onchange="updateManagerEdit('${it.key}','remark',this.value)" /></td>
-                <td><button class="btn-danger-sm" onclick="removeFromManagerFolder('${it.key}')">Remove</button></td></tr>`;
+                <td><div class="mgr-actions">
+                  <button class="btn-scan-ok" onclick="setScanStatus('${it.key}','scanned')">Scanned</button>
+                  <button class="btn-scan-bad" onclick="setScanStatus('${it.key}','mismatch')">Mismatch</button>
+                  <button class="btn-danger-sm" onclick="removeFromManagerFolder('${it.key}')">Remove</button>
+                </div></td></tr>`;
             }).join('')}
           </tbody></table></div>`;
       }).join('');
@@ -957,14 +1109,14 @@
         const row = sheet.addRow({
           sno: i + 1, category: getCategoryLabel(item.category), c7: item.c7, status: 'RECALL',
           location: item.location, itemCode: item.itemCode, lot: item.lot, pricing: item.pricing,
-          unitWt: item.unitWt, qty: ed.qty, remark: ed.remark, design: ''
+          unitWt: item.unitWt, scanStatus: (scanStatusMap[item.key] || 'pending').toUpperCase(), qty: ed.qty, remark: ed.remark, design: ''
         });
         row.height = 75; row.alignment = { vertical: 'middle' };
         const b64 = await fetchImageBase64(getDesignUrl(item.itemCode));
         if (b64) {
           const imgId = workbook.addImage({ base64: b64, extension: 'jpeg' });
-          sheet.addImage(imgId, { tl: { col: 11, row: rowNumber - 1 }, ext: { width: 90, height: 90 } });
-        } else { row.getCell(12).value = getDesignUrl(item.itemCode); }
+          sheet.addImage(imgId, { tl: { col: 12, row: rowNumber - 1 }, ext: { width: 90, height: 90 } });
+        } else { row.getCell(13).value = getDesignUrl(item.itemCode); }
       }
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -973,6 +1125,43 @@
       link.download = `${filenamePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
       link.click();
     }
+
+
+    document.getElementById('toggleScannerBtn').addEventListener('click', function() {
+      scannerArmed = !scannerArmed;
+      this.textContent = scannerArmed ? 'Scanner Active (Auto-Focus)' : 'Enable Barcode Scanner';
+      const inp = document.getElementById('barcodeScanInput');
+      if (scannerArmed) {
+        inp.focus();
+        setScanFeedback('Scanner armed — scan barcode into input box (auto-verifies on Enter).', 'ok');
+      } else {
+        setScanFeedback('Scanner paused.', 'info');
+      }
+    });
+
+    document.getElementById('verifyScanBtn').addEventListener('click', function() {
+      const inp = document.getElementById('barcodeScanInput');
+      processBarcodeScan(inp.value);
+      inp.value = '';
+      if (scannerArmed) inp.focus();
+    });
+
+    document.getElementById('barcodeScanInput').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        processBarcodeScan(this.value);
+        this.value = '';
+      }
+    });
+
+    document.getElementById('clearVerifyBtn').addEventListener('click', function() {
+      if (!managerUnlocked) { alert('Unlock Store Manager Folder first.'); return; }
+      scanStatusMap = {};
+      persistState(activePassKey);
+      renderManagerFolder();
+      broadcastState(false);
+      setScanFeedback('All scan statuses reset to Pending.', 'info');
+    });
 
     document.getElementById('exportExcelBtn').addEventListener('click', async function() { this.disabled = true; await exportStoredWorkbook('Store_Manager_Recall_Stored'); this.disabled = false; });
     document.getElementById('mgrExportBtn').addEventListener('click', async function() { if (!managerUnlocked) return; this.disabled = true; await exportStoredWorkbook('Store_Manager_Folder_Editable'); this.disabled = false; });
