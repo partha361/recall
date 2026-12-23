@@ -203,7 +203,6 @@
   </header>
 
   <div class="container">
-    <!-- PIN-Protected Store Manager Folder -->
     <div class="manager-panel" id="managerFolderPanel">
       <div class="panel-header">
         <div>
@@ -218,17 +217,16 @@
       <div id="managerFolderContent"></div>
     </div>
 
-    <!-- Pass Key Live Sync & Category Folders Panel -->
     <div class="panel">
       <div class="panel-header">
         <h2 class="panel-title">Category Recall Folders &amp; Pass Key Live Sync</h2>
         <div class="sync-bar">
           <span class="sync-status" id="syncStatusBadge">No Active Pass Key</span>
-          <label for="syncRoomInput"><strong>Pass Key:</strong></label>
+          <input type="text" id="workerUrlInput" placeholder="Worker URL (https://...workers.dev)" style="width:215px;" />
           <input type="password" id="syncRoomInput" placeholder="Enter Pass Key" autocomplete="off" />
           <button class="btn btn-primary" id="createPassKeyBtn">Create Pass Key</button>
           <button class="btn btn-secondary" id="joinPassKeyBtn">Join Pass Key</button>
-          <button class="btn btn-clear" id="resetPassKeyBtn" title="Clear active pass key session">Reset Key</button>
+          <button class="btn btn-clear" id="resetPassKeyBtn">Reset Key</button>
         </div>
       </div>
       <div class="panel-header" style="margin-top: 10px;">
@@ -294,21 +292,19 @@
     <button class="load-more" id="loadMoreBtn" style="display:none;">Load More</button>
   </div>
 
-  <!-- Create Pass Key Modal -->
   <div class="modal-backdrop" id="createPassKeyModal">
     <div class="modal-box">
       <h3>Create Unique Pass Key</h3>
       <div class="meta" style="line-height:1.45;">Create a unique Pass Key for your uploaded Excel. Each Pass Key keeps its own isolated recall list and Store Manager Folder.</div>
       <input type="text" id="createPassKeyInput" placeholder="e.g. MAI-RECALL-2026" autocomplete="off" />
       <div class="action-btns" style="justify-content:center;">
-        <button class="btn btn-primary" id="confirmCreatePassKeyBtn">Create &amp; Broadcast</button>
+        <button class="btn btn-primary" id="confirmCreatePassKeyBtn">Create &amp; Sync</button>
         <button class="btn btn-clear" id="cancelCreatePassKeyBtn">Cancel</button>
       </div>
       <div id="createPassKeyError" style="color:#b91c1c; font-size:0.82rem; font-weight:700; margin-top:8px;"></div>
     </div>
   </div>
 
-  <!-- Join Pass Key Modal -->
   <div class="modal-backdrop" id="joinPassKeyModal">
     <div class="modal-box">
       <h3>Join Pass Key</h3>
@@ -322,7 +318,6 @@
     </div>
   </div>
 
-  <!-- Confirm Selection Popup Modal -->
   <div class="modal-backdrop" id="confirmSelectModal">
     <div class="modal-box">
       <h3>Confirm Product Selection</h3>
@@ -334,7 +329,6 @@
     </div>
   </div>
 
-  <!-- Store Manager PIN Modal -->
   <div class="modal-backdrop" id="pinModal">
     <div class="modal-box">
       <h3>Store Manager PIN</h3>
@@ -350,8 +344,9 @@
 
   <script>
     const MANAGER_PIN = '1234';
+    const STORAGE_WORKER_URL = 'recall_worker_url_v7';
+    const DEFAULT_WORKER_URL = '';
 
-    // Block Ctrl+P / Cmd+P (Print) and Ctrl+S / Cmd+S (Save)
     window.addEventListener('keydown', function(e) {
       if ((e.ctrlKey || e.metaKey)) {
         const k = e.key.toLowerCase();
@@ -363,10 +358,15 @@
       }
     }, true);
 
+    function getWorkerBaseUrl() {
+      const saved = (localStorage.getItem(STORAGE_WORKER_URL) || '').trim();
+      return (saved || DEFAULT_WORKER_URL).replace(/\/+$/, '');
+    }
+
     const CLIENT_ID = 'client_' + Math.random().toString(36).slice(2, 10);
-    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('recall_live_sync_v6') : null;
-    const STORAGE_ACTIVE_PASSKEY = 'recall_active_passkey_v6';
-    const STORAGE_ACTIVE_ROLE = 'recall_active_role_v6';
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('recall_live_sync_v7') : null;
+    const STORAGE_ACTIVE_PASSKEY = 'recall_active_passkey_v7';
+    const STORAGE_ACTIVE_ROLE = 'recall_active_role_v7';
 
     let recallRecords = [];
     let filteredRecords = [];
@@ -374,28 +374,17 @@
     let managerEdits = {};
     let pendingConfirmKey = null;
     let renderLimit = 60;
-    let roomEventSource = null;
     let pollTimer = null;
     let managerUnlocked = false;
     let activePassKey = '';
     let isGuestJoin = false;
-    let incomingChunks = {};
+    let lastRemoteUpdatedAt = 0;
 
     const IMAGE_BASE = 'https://jewbridge.titanjew.in/CatalogImages/api/ImageFetch/?Type=ProductImages&ImageName=';
-
     const CATEGORY_NAMES = {
-      'C': 'Chain / Necklace',
-      'V': 'Haram / Necklace Set',
-      'D': 'Pendant / Earring',
-      'S': 'Stud / Earrings',
-      'P': 'Pendant',
-      'B': 'Bangle',
-      'F': 'Finger Ring',
-      'J': 'Jewellery Set',
-      'I': 'Idol / Coin',
-      'H': 'Haram',
-      'N': 'Nose Pin',
-      'Z': 'Coin / Bar'
+      'C': 'Chain / Necklace', 'V': 'Haram / Necklace Set', 'D': 'Pendant / Earring',
+      'S': 'Stud / Earrings', 'P': 'Pendant', 'B': 'Bangle', 'F': 'Finger Ring',
+      'J': 'Jewellery Set', 'I': 'Idol / Coin', 'H': 'Haram', 'N': 'Nose Pin', 'Z': 'Coin / Bar'
     };
 
     function getCategoryLabel(code) {
@@ -403,33 +392,21 @@
       return CATEGORY_NAMES[c] ? `${c} (${CATEGORY_NAMES[c]})` : (c || 'NA');
     }
 
-    // Per-Key namespacing helpers
     function topicForPassKey(pk) {
       const clean = String(pk || '').trim();
       if (!clean) return 'default';
       let hash = 0;
-      for (let i = 0; i < clean.length; i++) {
-        hash = ((hash << 5) - hash) + clean.charCodeAt(i);
-        hash |= 0;
-      }
-      return `partha361-recall-pk-v6-${Math.abs(hash)}`;
+      for (let i = 0; i < clean.length; i++) { hash = ((hash << 5) - hash) + clean.charCodeAt(i); hash |= 0; }
+      return `pk_${Math.abs(hash)}`;
     }
 
-    function roomStoragePrefix(pk) {
-      return `recall_room_${topicForPassKey(pk)}_`;
-    }
-
-    function dbRecordKey(pk) {
-      return `records_${topicForPassKey(pk)}`;
-    }
+    function roomStoragePrefix(pk) { return `recall_room_${topicForPassKey(pk)}_`; }
+    function dbRecordKey(pk) { return `records_${topicForPassKey(pk)}`; }
 
     function openDB() {
       return new Promise((resolve, reject) => {
-        const req = indexedDB.open('RecallCatalogDB_v6', 1);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains('state')) db.createObjectStore('state');
-        };
+        const req = indexedDB.open('RecallCatalogDB_v7', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('state');
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
@@ -476,10 +453,7 @@
       try {
         storedKeys = new Set(JSON.parse(localStorage.getItem(`${prefix}stored`) || '[]'));
         managerEdits = JSON.parse(localStorage.getItem(`${prefix}edits`) || '{}');
-      } catch {
-        storedKeys = new Set();
-        managerEdits = {};
-      }
+      } catch { storedKeys = new Set(); managerEdits = {}; }
     }
 
     function makeKey(itemCode, lotNumber) {
@@ -507,124 +481,94 @@
     }
 
     function applyRoleUI() {
-      if (isGuestJoin) document.body.classList.add('guest-mode');
-      else document.body.classList.remove('guest-mode');
+      document.body.classList.toggle('guest-mode', Boolean(isGuestJoin));
     }
 
-    function chunkArray(arr, size) {
-      const out = [];
-      for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-      return out;
+    function setSyncBadge(text, live = false) {
+      const badge = document.getElementById('syncStatusBadge');
+      badge.textContent = text;
+      badge.classList.toggle('live', live);
     }
 
     async function broadcastState(includeRecords = false) {
-      const ts = Date.now();
-      const basePayload = {
+      if (!activePassKey) return;
+      const payload = {
         sender: CLIENT_ID,
-        passKey: activePassKey,
         stored: Array.from(storedKeys),
-        edits: managerEdits,
-        ts
+        edits: managerEdits
       };
-      if (channel && activePassKey) {
-        channel.postMessage({ ...basePayload, records: includeRecords ? recallRecords : null });
-      }
-      if (!activePassKey) return;
-      const topic = encodeURIComponent(topicForPassKey(activePassKey));
-      if (includeRecords && recallRecords.length > 0) {
-        const CHUNK_SIZE = 20;
-        const CHUNK_DELAY_MS = 350;
-        const chunks = chunkArray(recallRecords, CHUNK_SIZE);
-        for (let i = 0; i < chunks.length; i++) {
-          const pkt = {
-            ...basePayload,
-            type: 'records_chunk',
-            chunkIndex: i,
-            totalChunks: chunks.length,
-            records: chunks[i]
-          };
-          await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: JSON.stringify(pkt) }).catch(() => {});
-          if (i < chunks.length - 1) {
-            await new Promise(r => setTimeout(r, CHUNK_DELAY_MS));
-          }
-        }
-      } else {
-        fetch(`https://ntfy.sh/${topic}`, {
-          method: 'POST',
-          body: JSON.stringify({ ...basePayload, type: 'state_only' })
-        }).catch(() => {});
-      }
-    }
+      if (includeRecords) payload.records = recallRecords;
 
-    function requestRoomSnapshot() {
-      if (!activePassKey) return;
-      const topic = encodeURIComponent(topicForPassKey(activePassKey));
-      fetch(`https://ntfy.sh/${topic}`, {
-        method: 'POST',
-        body: JSON.stringify({ sender: CLIENT_ID, passKey: activePassKey, type: 'snapshot_request', ts: Date.now() })
-      }).catch(() => {});
-    }
+      if (channel) channel.postMessage({ passKey: activePassKey, ...payload });
 
-    async function applyRemoteState(dataObj, source) {
-      if (!dataObj || dataObj.sender === CLIENT_ID) return;
-      if (!activePassKey || dataObj.passKey !== activePassKey) return;
-      if (dataObj.type === 'snapshot_request' && !isGuestJoin && recallRecords.length > 0) {
-        broadcastState(true);
+      const workerUrl = getWorkerBaseUrl();
+      if (!workerUrl) {
+        setSyncBadge(isGuestJoin ? 'Guest Local (Set Worker URL)' : 'Owner Local (Set Worker URL)', false);
         return;
       }
 
-      if (dataObj.type === 'records_chunk' && Array.isArray(dataObj.records)) {
-        const batchId = `${dataObj.sender}_${dataObj.ts}`;
-        if (!incomingChunks[batchId]) incomingChunks[batchId] = { total: dataObj.totalChunks || 1, parts: {} };
-        incomingChunks[batchId].parts[dataObj.chunkIndex || 0] = dataObj.records;
-        if (Object.keys(incomingChunks[batchId].parts).length >= incomingChunks[batchId].total) {
-          const merged = [];
-          for (let i = 0; i < incomingChunks[batchId].total; i++) {
-            merged.push(...(incomingChunks[batchId].parts[i] || []));
-          }
-          delete incomingChunks[batchId];
-          await saveRecordsToDB(merged, activePassKey);
-          hydrateRecords(merged, true);
+      try {
+        const res = await fetch(`${workerUrl}/room?key=${encodeURIComponent(activePassKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.updatedAt) lastRemoteUpdatedAt = data.updatedAt;
+          setSyncBadge(isGuestJoin ? 'Guest Synced' : 'Owner Pass Key Synced', true);
+        } else {
+          setSyncBadge(`Sync Error (${res.status})`, false);
         }
-      } else if (Array.isArray(dataObj.records) && dataObj.records.length > 0) {
-        await saveRecordsToDB(dataObj.records, activePassKey);
-        hydrateRecords(dataObj.records, true);
+      } catch {
+        setSyncBadge('Sync Offline', false);
       }
-
-      if (Array.isArray(dataObj.stored)) storedKeys = new Set(dataObj.stored);
-      if (dataObj.edits && typeof dataObj.edits === 'object') managerEdits = dataObj.edits;
-      persistState(activePassKey);
-      updateStoredSummary();
-      renderCategoryFolders();
-      renderManagerFolder();
-      applyFilters();
-
-      const badge = document.getElementById('syncStatusBadge');
-      badge.textContent = `Live Synced (${source === 'poll' ? 'Fetched' : 'Room'})`;
-      badge.classList.add('live');
     }
 
-    async function fetchLatestFromRoom() {
+    async function fetchLatestFromWorker(forceHydrate = false) {
       if (!activePassKey) return;
-      const topic = encodeURIComponent(topicForPassKey(activePassKey));
+      const workerUrl = getWorkerBaseUrl();
+      if (!workerUrl) return;
+
       try {
-        const res = await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=12h`);
-        if (!res.ok) return;
-        const text = await res.text();
-        const lines = text.trim().split('\n').filter(Boolean);
-        for (const line of lines) {
-          try {
-            const ev = JSON.parse(line);
-            if (ev.event !== 'message' || !ev.message) continue;
-            const dataObj = JSON.parse(ev.message);
-            await applyRemoteState(dataObj, 'poll');
-          } catch {}
+        const res = await fetch(`${workerUrl}/room?key=${encodeURIComponent(activePassKey)}`);
+        if (!res.ok) { setSyncBadge(`Fetch Error (${res.status})`, false); return; }
+        const data = await res.json();
+        if (!data.exists) {
+          setSyncBadge(isGuestJoin ? 'Key Not Found Yet' : 'Owner Ready (No Upload Yet)', false);
+          return;
         }
-      } catch {}
+        if (!forceHydrate && data.updatedAt && data.updatedAt <= lastRemoteUpdatedAt) return;
+        lastRemoteUpdatedAt = data.updatedAt || Date.now();
+
+        if (Array.isArray(data.records)) {
+          await saveRecordsToDB(data.records, activePassKey);
+          recallRecords = data.records;
+        }
+        storedKeys = new Set(Array.isArray(data.stored) ? data.stored : []);
+        managerEdits = data.edits && typeof data.edits === 'object' ? data.edits : {};
+        persistState(activePassKey);
+        hydrateRecords(recallRecords, true);
+        setSyncBadge(isGuestJoin ? 'Guest Live (Upload Hidden)' : 'Owner Pass Key Active', true);
+      } catch {
+        setSyncBadge('Sync Unreachable', false);
+      }
     }
 
     if (channel) {
-      channel.onmessage = (ev) => { applyRemoteState(ev.data, 'channel'); };
+      channel.onmessage = async (ev) => {
+        const msg = ev.data;
+        if (!msg || msg.sender === CLIENT_ID || msg.passKey !== activePassKey) return;
+        if (Array.isArray(msg.records) && msg.records.length > 0) {
+          await saveRecordsToDB(msg.records, activePassKey);
+          recallRecords = msg.records;
+        }
+        if (Array.isArray(msg.stored)) storedKeys = new Set(msg.stored);
+        if (msg.edits && typeof msg.edits === 'object') managerEdits = msg.edits;
+        persistState(activePassKey);
+        hydrateRecords(recallRecords, true);
+        setSyncBadge('Live Synced (Tab)', true);
+      };
     }
 
     window.addEventListener('storage', (ev) => {
@@ -637,9 +581,8 @@
     });
 
     function disconnectRoom() {
-      if (roomEventSource) { roomEventSource.close(); roomEventSource = null; }
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-      incomingChunks = {};
+      lastRemoteUpdatedAt = 0;
     }
 
     function connectPassKeyRoom(pk, asGuest = false) {
@@ -650,49 +593,23 @@
       localStorage.setItem(STORAGE_ACTIVE_ROLE, asGuest ? 'guest' : 'owner');
       applyRoleUI();
 
-      const badge = document.getElementById('syncStatusBadge');
-      if (!activePassKey) {
-        badge.textContent = 'No Active Pass Key';
-        badge.classList.remove('live');
-        return;
-      }
-
-      const topic = encodeURIComponent(topicForPassKey(activePassKey));
-      roomEventSource = new EventSource(`https://ntfy.sh/${topic}/sse`);
-      roomEventSource.onopen = () => {
-        badge.textContent = asGuest ? 'Guest Live (Upload Hidden)' : 'Owner Pass Key Active';
-        badge.classList.add('live');
-      };
-      roomEventSource.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          const dataObj = msg.message ? JSON.parse(msg.message) : msg;
-          applyRemoteState(dataObj, 'remote');
-        } catch {}
-      };
-
-      if (asGuest) {
-        requestRoomSnapshot();
-        fetchLatestFromRoom();
-      }
-      pollTimer = setInterval(() => {
-        if (recallRecords.length === 0 && isGuestJoin) requestRoomSnapshot();
-        fetchLatestFromRoom();
-      }, 6000);
+      if (!activePassKey) { setSyncBadge('No Active Pass Key', false); return; }
+      setSyncBadge(asGuest ? 'Guest Connecting...' : 'Owner Pass Key Active', Boolean(getWorkerBaseUrl()));
+      fetchLatestFromWorker(true);
+      pollTimer = setInterval(() => fetchLatestFromWorker(false), 5000);
     }
 
-    // Create Unique Pass Key (Owner)
     async function createUniquePassKey(newKey) {
       const clean = String(newKey || '').trim();
       if (!clean) return;
+      const wUrl = document.getElementById('workerUrlInput').value.trim().replace(/\/+$/, '');
+      if (wUrl) localStorage.setItem(STORAGE_WORKER_URL, wUrl);
       disconnectRoom();
       activePassKey = clean;
       isGuestJoin = false;
       document.getElementById('syncRoomInput').value = clean;
       loadPersistedRoomSelection(clean);
-      if (recallRecords.length > 0) {
-        await saveRecordsToDB(recallRecords, clean);
-      }
+      if (recallRecords.length > 0) await saveRecordsToDB(recallRecords, clean);
       connectPassKeyRoom(clean, false);
       await broadcastState(recallRecords.length > 0);
     }
@@ -703,39 +620,26 @@
       document.getElementById('createPassKeyModal').classList.add('open');
       setTimeout(() => document.getElementById('createPassKeyInput').focus(), 50);
     });
-
-    document.getElementById('cancelCreatePassKeyBtn').addEventListener('click', () => {
-      document.getElementById('createPassKeyModal').classList.remove('open');
-    });
-
+    document.getElementById('cancelCreatePassKeyBtn').addEventListener('click', () => document.getElementById('createPassKeyModal').classList.remove('open'));
     document.getElementById('confirmCreatePassKeyBtn').addEventListener('click', async () => {
       const pk = document.getElementById('createPassKeyInput').value.trim();
-      if (!pk) {
-        document.getElementById('createPassKeyError').textContent = 'Please enter a unique Pass Key.';
-        return;
-      }
+      if (!pk) { document.getElementById('createPassKeyError').textContent = 'Please enter a unique Pass Key.'; return; }
       document.getElementById('createPassKeyModal').classList.remove('open');
       await createUniquePassKey(pk);
     });
 
-    // Join Pass Key (Guest - hides upload controls & fetches per-key data)
     document.getElementById('joinPassKeyBtn').addEventListener('click', () => {
       document.getElementById('joinPassKeyInput').value = '';
       document.getElementById('joinPassKeyError').textContent = '';
       document.getElementById('joinPassKeyModal').classList.add('open');
       setTimeout(() => document.getElementById('joinPassKeyInput').focus(), 50);
     });
-
-    document.getElementById('cancelJoinPassKeyBtn').addEventListener('click', () => {
-      document.getElementById('joinPassKeyModal').classList.remove('open');
-    });
-
+    document.getElementById('cancelJoinPassKeyBtn').addEventListener('click', () => document.getElementById('joinPassKeyModal').classList.remove('open'));
     document.getElementById('confirmJoinPassKeyBtn').addEventListener('click', async () => {
       const pk = document.getElementById('joinPassKeyInput').value.trim();
-      if (!pk) {
-        document.getElementById('joinPassKeyError').textContent = 'Please enter the Pass Key.';
-        return;
-      }
+      if (!pk) { document.getElementById('joinPassKeyError').textContent = 'Please enter the Pass Key.'; return; }
+      const wUrl = document.getElementById('workerUrlInput').value.trim().replace(/\/+$/, '');
+      if (wUrl) localStorage.setItem(STORAGE_WORKER_URL, wUrl);
       document.getElementById('syncRoomInput').value = pk;
       document.getElementById('joinPassKeyModal').classList.remove('open');
       loadPersistedRoomSelection(pk);
@@ -743,44 +647,31 @@
       recallRecords = localForKey;
       hydrateRecords(localForKey, true);
       connectPassKeyRoom(pk, true);
-      await fetchLatestFromRoom();
+      await fetchLatestFromWorker(true);
     });
 
-    // Reset Active Pass Key (does not erase uploaded Excel unless you click Remove Excel)
     document.getElementById('resetPassKeyBtn').addEventListener('click', async () => {
       disconnectRoom();
-      activePassKey = '';
-      isGuestJoin = false;
+      activePassKey = ''; isGuestJoin = false;
       localStorage.removeItem(STORAGE_ACTIVE_PASSKEY);
       localStorage.removeItem(STORAGE_ACTIVE_ROLE);
       document.getElementById('syncRoomInput').value = '';
       applyRoleUI();
       loadPersistedRoomSelection('');
-      const badge = document.getElementById('syncStatusBadge');
-      badge.textContent = 'No Active Pass Key';
-      badge.classList.remove('live');
+      setSyncBadge('No Active Pass Key', false);
       updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
     });
 
-    // Store Manager PIN controls (NO auto-lock)
     document.getElementById('openManagerBtn').addEventListener('click', () => {
-      if (managerUnlocked) {
-        document.getElementById('managerFolderPanel').classList.toggle('open');
-        return;
-      }
+      if (managerUnlocked) { document.getElementById('managerFolderPanel').classList.toggle('open'); return; }
       document.getElementById('managerPinInput').value = '';
       document.getElementById('pinError').textContent = '';
       document.getElementById('pinModal').classList.add('open');
       setTimeout(() => document.getElementById('managerPinInput').focus(), 50);
     });
-
-    document.getElementById('cancelPinBtn').addEventListener('click', () => {
-      document.getElementById('pinModal').classList.remove('open');
-    });
-
+    document.getElementById('cancelPinBtn').addEventListener('click', () => document.getElementById('pinModal').classList.remove('open'));
     document.getElementById('submitPinBtn').addEventListener('click', () => {
-      const entered = document.getElementById('managerPinInput').value.trim();
-      if (entered === MANAGER_PIN) {
+      if (document.getElementById('managerPinInput').value.trim() === MANAGER_PIN) {
         managerUnlocked = true;
         document.getElementById('pinModal').classList.remove('open');
         document.getElementById('managerFolderPanel').classList.add('open');
@@ -789,31 +680,21 @@
         document.getElementById('pinError').textContent = 'Invalid PIN.';
       }
     });
+    document.getElementById('managerPinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('submitPinBtn').click(); });
+    document.getElementById('lockManagerBtn').addEventListener('click', () => { managerUnlocked = false; document.getElementById('managerFolderPanel').classList.remove('open'); });
 
-    document.getElementById('managerPinInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') document.getElementById('submitPinBtn').click();
-    });
-
-    document.getElementById('lockManagerBtn').addEventListener('click', () => {
-      managerUnlocked = false;
-      document.getElementById('managerFolderPanel').classList.remove('open');
-    });
-
-    // Template Download
     document.getElementById('downloadTemplateBtn').addEventListener('click', function() {
       const wb = XLSX.utils.book_new();
-      const stockTemplateRows = [{
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{
         'Location Code': 'MAI', 'Item Code': '516061CLUGAA00', 'LOT Number': '2ED000048',
         'Gross Weight': 11.126, 'Unit Weight': 11.126, 'Quantity': 1, 'Actual Quantity': 1,
         'Product Category': 'C', 'Product Pricing Type': 'PLAIN', 'design': 'Images'
-      }];
-      const recallTemplateRows = [{
+      }]), 'stock');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{
         'Location Code': 'MAI', 'Item Code': '512757SIOAEB08', 'LOT Number': '2BA411749',
         'Gross Weight': 7.656, 'Unit Weight': 7.656, 'Quantity': 1, 'Actual Quantity': 1,
         'Product Category': 'S', 'Product Pricing Type': 'STUD', 'design': 'Images'
-      }];
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stockTemplateRows), 'stock');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(recallTemplateRows), 'recall');
+      }]), 'recall');
       XLSX.writeFile(wb, 'Recall_Upload_Template.xlsx');
     });
 
@@ -825,7 +706,6 @@
       });
       if (!keepExisting) { storedKeys.clear(); managerEdits = {}; persistState(activePassKey); }
       document.getElementById('count-recall-match').textContent = recallRecords.length;
-
       updateStoredSummary(); populateDropdowns(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
     }
 
@@ -837,7 +717,6 @@
         const wb = XLSX.read(evt.target.result, { type: 'array' });
         const recallSheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === 'recall');
         const stockSheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === 'stock');
-
         const stockMap = new Map();
         if (stockSheetName) {
           XLSX.utils.sheet_to_json(wb.Sheets[stockSheetName], { defval: '' }).forEach(r => {
@@ -846,18 +725,13 @@
             if (ic) stockMap.set(makeKey(ic, lt), r);
           });
         }
-
-        const recallRows = recallSheetName
-          ? XLSX.utils.sheet_to_json(wb.Sheets[recallSheetName], { defval: '' })
-          : [];
-
+        const recallRows = recallSheetName ? XLSX.utils.sheet_to_json(wb.Sheets[recallSheetName], { defval: '' }) : [];
         const parsed = [];
         recallRows.forEach(r => {
           const itemCode = String(r['Item Code'] || '').trim();
           const lot = String(r['LOT Number'] || '').trim();
           if (!itemCode) return;
-          const key = makeKey(itemCode, lot);
-          const stockRow = stockMap.get(key) || r;
+          const stockRow = stockMap.get(makeKey(itemCode, lot)) || r;
           parsed.push({
             location: String(stockRow['Location Code'] || r['Location Code'] || '').trim(),
             itemCode, lot,
@@ -869,12 +743,9 @@
             pricing: String(stockRow['Product Pricing Type'] || r['Product Pricing Type'] || '').trim()
           });
         });
-
         await saveRecordsToDB(parsed, activePassKey);
         hydrateRecords(parsed, false);
-        if (activePassKey) {
-          broadcastState(true);
-        }
+        if (activePassKey) await broadcastState(true);
       };
       reader.readAsArrayBuffer(file);
     });
@@ -891,21 +762,15 @@
       document.getElementById('loadMoreBtn').style.display = 'none';
       document.getElementById('summaryText').textContent = 'Excel removed. Upload an Excel file to view recall products.';
       document.getElementById('productGrid').innerHTML = '<div class="empty">Excel data removed. Upload a file to load recall products.</div>';
-      updateStoredSummary(); renderManagerFolder(); broadcastState(false);
+      updateStoredSummary(); renderManagerFolder(); await broadcastState(false);
     });
 
     function renderCategoryFolders() {
       const grid = document.getElementById('categoryFolderGrid');
       if (recallRecords.length === 0) return;
       const activeCat = document.getElementById('categoryFilter').value;
-
       const groups = {};
-      recallRecords.forEach(r => {
-        const c = r.category || 'NA';
-        if (!groups[c]) groups[c] = [];
-        groups[c].push(r);
-      });
-
+      recallRecords.forEach(r => { const c = r.category || 'NA'; (groups[c] = groups[c] || []).push(r); });
       const cats = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length);
       grid.innerHTML = cats.map(c => {
         const items = groups[c];
@@ -914,49 +779,33 @@
           `<img src="${getDesignUrl(it.itemCode)}" alt="${it.itemCode}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'folder-thumb-empty',textContent:'No Img'}))" />`
         );
         while (thumbs.length < 4) thumbs.push('<div class="folder-thumb-empty">—</div>');
-        return `
-          <div class="folder-card ${activeCat === c ? 'active' : ''}" onclick="selectCategoryFolder('${c}')">
-            <div class="folder-top">
-              <div class="folder-name">${getCategoryLabel(c)}</div>
-              <div class="folder-meta">${items.length} items | Qty ${qtySum}</div>
-            </div>
-            <div class="folder-thumbs">${thumbs.join('')}</div>
-          </div>
-        `;
+        return `<div class="folder-card ${activeCat === c ? 'active' : ''}" onclick="selectCategoryFolder('${c}')">
+          <div class="folder-top"><div class="folder-name">${getCategoryLabel(c)}</div><div class="folder-meta">${items.length} items | Qty ${qtySum}</div></div>
+          <div class="folder-thumbs">${thumbs.join('')}</div>
+        </div>`;
       }).join('');
     }
 
     function selectCategoryFolder(cat) {
       const sel = document.getElementById('categoryFilter');
       sel.value = sel.value === cat ? '' : cat;
-      renderCategoryFolders();
-      applyFilters();
+      renderCategoryFolders(); applyFilters();
     }
 
     function populateDropdowns() {
       const catCounts = {}; const pricingSet = new Set();
-      recallRecords.forEach(r => {
-        if (r.category) catCounts[r.category] = (catCounts[r.category] || 0) + 1;
-        if (r.pricing) pricingSet.add(r.pricing);
-      });
+      recallRecords.forEach(r => { if (r.category) catCounts[r.category] = (catCounts[r.category] || 0) + 1; if (r.pricing) pricingSet.add(r.pricing); });
       const catSelect = document.getElementById('categoryFilter');
       const prevCat = catSelect.value;
       catSelect.innerHTML = '<option value="">All Categories</option>';
       Object.keys(catCounts).sort().forEach(cat => {
-        const opt = document.createElement('option');
-        opt.value = cat; opt.textContent = `${getCategoryLabel(cat)} (${catCounts[cat]})`;
-        catSelect.appendChild(opt);
+        const opt = document.createElement('option'); opt.value = cat; opt.textContent = `${getCategoryLabel(cat)} (${catCounts[cat]})`; catSelect.appendChild(opt);
       });
       if (catCounts[prevCat]) catSelect.value = prevCat;
-
       const priceSelect = document.getElementById('pricingFilter');
       const prevPrice = priceSelect.value;
       priceSelect.innerHTML = '<option value="">All Pricing Types</option>';
-      Array.from(pricingSet).sort().forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p; opt.textContent = p;
-        priceSelect.appendChild(opt);
-      });
+      Array.from(pricingSet).sort().forEach(p => { const opt = document.createElement('option'); opt.value = p; opt.textContent = p; priceSelect.appendChild(opt); });
       if (pricingSet.has(prevPrice)) priceSelect.value = prevPrice;
     }
 
@@ -967,7 +816,6 @@
       const pricing = document.getElementById('pricingFilter').value;
       const minWt = parseFloat(document.getElementById('minWt').value);
       const maxWt = parseFloat(document.getElementById('maxWt').value);
-
       filteredRecords = recallRecords.filter(r => {
         if (hideStored && storedKeys.has(r.key)) return false;
         if (cat && r.category !== cat) return false;
@@ -977,15 +825,11 @@
         if (q && !r.itemCode.toLowerCase().includes(q) && !r.lot.toLowerCase().includes(q)) return false;
         return true;
       });
-      renderLimit = 60;
-      renderGrid();
+      renderLimit = 60; renderGrid();
     }
 
     function openConfirmSelect(key) {
-      if (storedKeys.has(key)) {
-        alert('This product is already stored in Store Manager Folder. Only Store Manager can edit or remove it.');
-        return;
-      }
+      if (storedKeys.has(key)) { alert('Already stored in Store Manager Folder.'); return; }
       const rec = recallRecords.find(r => r.key === key);
       if (!rec) return;
       pendingConfirmKey = key;
@@ -993,13 +837,8 @@
         `Item Code: <strong>${rec.itemCode}</strong><br>LOT Number: <strong>${rec.lot}</strong><br>Category Folder: <strong>${getCategoryLabel(rec.category)}</strong><br>Unit Weight: <strong>${rec.unitWt.toFixed(3)} g</strong>`;
       document.getElementById('confirmSelectModal').classList.add('open');
     }
-
-    document.getElementById('cancelConfirmBtn').addEventListener('click', () => {
-      pendingConfirmKey = null;
-      document.getElementById('confirmSelectModal').classList.remove('open');
-    });
-
-    document.getElementById('confirmStoreBtn').addEventListener('click', () => {
+    document.getElementById('cancelConfirmBtn').addEventListener('click', () => { pendingConfirmKey = null; document.getElementById('confirmSelectModal').classList.remove('open'); });
+    document.getElementById('confirmStoreBtn').addEventListener('click', async () => {
       if (!pendingConfirmKey) return;
       const rec = recallRecords.find(r => r.key === pendingConfirmKey);
       storedKeys.add(pendingConfirmKey);
@@ -1007,7 +846,7 @@
       pendingConfirmKey = null;
       document.getElementById('confirmSelectModal').classList.remove('open');
       persistState(activePassKey); updateStoredSummary(); renderCategoryFolders(); renderManagerFolder(); applyFilters();
-      broadcastState(false);
+      await broadcastState(false);
     });
 
     function removeFromManagerFolder(key) {
@@ -1030,46 +869,32 @@
       const container = document.getElementById('managerFolderContent');
       if (!managerUnlocked) { container.innerHTML = ''; return; }
       const chosen = recallRecords.filter(r => storedKeys.has(r.key));
-      if (chosen.length === 0) {
-        container.innerHTML = '<div class="meta" style="margin-top:10px;">No confirmed designs in Store Manager Folder yet.</div>';
-        return;
-      }
+      if (chosen.length === 0) { container.innerHTML = '<div class="meta" style="margin-top:10px;">No confirmed designs in Store Manager Folder yet.</div>'; return; }
       const groups = {};
-      chosen.forEach(item => { const c = item.category || 'NA'; if (!groups[c]) groups[c] = []; groups[c].push(item); });
-      const cats = Object.keys(groups).sort();
-      container.innerHTML = cats.map(c => {
+      chosen.forEach(item => { const c = item.category || 'NA'; (groups[c] = groups[c] || []).push(item); });
+      container.innerHTML = Object.keys(groups).sort().map(c => {
         const items = groups[c];
         const sumQty = items.reduce((s, x) => s + (managerEdits[x.key]?.qty ?? x.qty), 0);
         const sumWt = items.reduce((s, x) => s + x.unitWt, 0).toFixed(3);
-        return `
-          <div class="mgr-cat-group">
-            <div class="mgr-cat-header"><span>Folder: ${getCategoryLabel(c)} (${items.length} designs | Transfer Qty: ${sumQty} | Wt: ${sumWt} g)</span></div>
-            <table class="mgr-table">
-              <thead><tr><th>Item Code</th><th>LOT Number</th><th>7th</th><th>Unit Wt</th><th>Editable Qty</th><th>Manager Remark</th><th>Remove</th></tr></thead>
-              <tbody>
-                ${items.map(it => {
-                  const ed = managerEdits[it.key] || { qty: it.qty, remark: '' };
-                  return `<tr>
-                    <td><strong>${it.itemCode}</strong></td><td>${it.lot}</td><td>${it.c7 || '-'}</td><td>${it.unitWt.toFixed(3)} g</td>
-                    <td><input class="mgr-input" type="number" min="0" value="${ed.qty}" onchange="updateManagerEdit('${it.key}','qty',this.value)" /></td>
-                    <td><input class="mgr-remark" type="text" value="${(ed.remark || '').replace(/"/g, '&quot;')}" placeholder="Transfer note..." onchange="updateManagerEdit('${it.key}','remark',this.value)" /></td>
-                    <td><button class="btn-danger-sm" onclick="removeFromManagerFolder('${it.key}')">Remove</button></td>
-                  </tr>`;
-                }).join('')}
-              </tbody>
-            </table>
-          </div>
-        `;
+        return `<div class="mgr-cat-group">
+          <div class="mgr-cat-header"><span>Folder: ${getCategoryLabel(c)} (${items.length} designs | Transfer Qty: ${sumQty} | Wt: ${sumWt} g)</span></div>
+          <table class="mgr-table"><thead><tr><th>Item Code</th><th>LOT Number</th><th>7th</th><th>Unit Wt</th><th>Editable Qty</th><th>Manager Remark</th><th>Remove</th></tr></thead><tbody>
+            ${items.map(it => {
+              const ed = managerEdits[it.key] || { qty: it.qty, remark: '' };
+              return `<tr><td><strong>${it.itemCode}</strong></td><td>${it.lot}</td><td>${it.c7 || '-'}</td><td>${it.unitWt.toFixed(3)} g</td>
+                <td><input class="mgr-input" type="number" min="0" value="${ed.qty}" onchange="updateManagerEdit('${it.key}','qty',this.value)" /></td>
+                <td><input class="mgr-remark" type="text" value="${(ed.remark || '').replace(/"/g, '&quot;')}" placeholder="Transfer note..." onchange="updateManagerEdit('${it.key}','remark',this.value)" /></td>
+                <td><button class="btn-danger-sm" onclick="removeFromManagerFolder('${it.key}')">Remove</button></td></tr>`;
+            }).join('')}
+          </tbody></table></div>`;
       }).join('');
     }
 
     function updateStoredSummary() {
       const chosen = recallRecords.filter(r => storedKeys.has(r.key));
-      const totalWt = chosen.reduce((sum, r) => sum + r.unitWt, 0).toFixed(3);
-      const catSet = new Set(chosen.map(r => r.category || 'NA'));
       document.getElementById('storedCountNum').textContent = chosen.length;
-      document.getElementById('storedWeightNum').textContent = totalWt;
-      document.getElementById('storedCatCountNum').textContent = catSet.size;
+      document.getElementById('storedWeightNum').textContent = chosen.reduce((sum, r) => sum + r.unitWt, 0).toFixed(3);
+      document.getElementById('storedCatCountNum').textContent = new Set(chosen.map(r => r.category || 'NA')).size;
       document.getElementById('exportExcelBtn').disabled = chosen.length === 0;
     }
 
@@ -1085,25 +910,18 @@
       document.getElementById('summaryText').textContent =
         `Showing ${Math.min(renderLimit, filteredRecords.length)} of ${filteredRecords.length} | Stored in Manager: ${storedKeys.size} | Qty: ${totalQty} | Unit Wt: ${totalWt} g`;
       if (filteredRecords.length === 0) { grid.innerHTML = '<div class="empty">No matching recall products found.</div>'; loadMoreBtn.style.display = 'none'; return; }
-      const slice = filteredRecords.slice(0, renderLimit);
-      grid.innerHTML = slice.map(r => {
+      grid.innerHTML = filteredRecords.slice(0, renderLimit).map(r => {
         const isStored = storedKeys.has(r.key);
-        return `
-          <div class="card is-recall ${isStored ? 'stored-locked' : ''}" data-key="${r.key}">
-            <div class="img-wrap">
-              <span class="badge-recall-flag">RECALL</span>
-              <span class="badge-cat">Cat: ${r.category}</span>
-              <img src="${getDesignUrl(r.itemCode)}" alt="${r.itemCode}" loading="lazy" onerror="handleImgError(this)" />
-            </div>
-            <div class="card-body">
-              <div class="item-code">${r.itemCode}</div>
-              <div class="meta">LOT: <strong>${r.lot}</strong> | 7th: <strong>${r.c7 || '-'}</strong> | Loc: ${r.location}</div>
-              <div>Unit Wt: <strong>${r.unitWt.toFixed(3)} g</strong> | Gross: ${r.grossWt.toFixed(3)} g</div>
-              <div class="meta">Qty: ${r.qty} | ${r.pricing}</div>
-              ${isStored ? `<span class="locked-tag">Stored in Manager Folder</span>` : `<button class="btn btn-primary" style="margin-top:8px; width:100%;" onclick="openConfirmSelect('${r.key}')">Select</button>`}
-            </div>
-          </div>
-        `;
+        return `<div class="card is-recall ${isStored ? 'stored-locked' : ''}" data-key="${r.key}">
+          <div class="img-wrap"><span class="badge-recall-flag">RECALL</span><span class="badge-cat">Cat: ${r.category}</span>
+            <img src="${getDesignUrl(r.itemCode)}" alt="${r.itemCode}" loading="lazy" onerror="handleImgError(this)" /></div>
+          <div class="card-body">
+            <div class="item-code">${r.itemCode}</div>
+            <div class="meta">LOT: <strong>${r.lot}</strong> | 7th: <strong>${r.c7 || '-'}</strong> | Loc: ${r.location}</div>
+            <div>Unit Wt: <strong>${r.unitWt.toFixed(3)} g</strong> | Gross: ${r.grossWt.toFixed(3)} g</div>
+            <div class="meta">Qty: ${r.qty} | ${r.pricing}</div>
+            ${isStored ? `<span class="locked-tag">Stored in Manager Folder</span>` : `<button class="btn btn-primary" style="margin-top:8px; width:100%;" onclick="openConfirmSelect('${r.key}')">Select</button>`}
+          </div></div>`;
       }).join('');
       loadMoreBtn.style.display = filteredRecords.length > renderLimit ? 'block' : 'none';
     }
@@ -1113,11 +931,7 @@
         const res = await fetch(url);
         if (!res.ok) return null;
         const blob = await res.blob();
-        return await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result.split(',')[1]);
-          reader.readAsDataURL(blob);
-        });
+        return await new Promise((resolve) => { const reader = new FileReader(); reader.onloadend = () => resolve(reader.result.split(',')[1]); reader.readAsDataURL(blob); });
       } catch { return null; }
     }
 
@@ -1160,42 +974,32 @@
       link.click();
     }
 
-    document.getElementById('exportExcelBtn').addEventListener('click', async function() {
-      this.disabled = true; await exportStoredWorkbook('Store_Manager_Recall_Stored'); this.disabled = false;
-    });
-    document.getElementById('mgrExportBtn').addEventListener('click', async function() {
-      if (!managerUnlocked) return; this.disabled = true; await exportStoredWorkbook('Store_Manager_Folder_Editable'); this.disabled = false;
-    });
-
+    document.getElementById('exportExcelBtn').addEventListener('click', async function() { this.disabled = true; await exportStoredWorkbook('Store_Manager_Recall_Stored'); this.disabled = false; });
+    document.getElementById('mgrExportBtn').addEventListener('click', async function() { if (!managerUnlocked) return; this.disabled = true; await exportStoredWorkbook('Store_Manager_Folder_Editable'); this.disabled = false; });
     ['hideStoredSelect', 'searchInput', 'categoryFilter', 'pricingFilter', 'minWt', 'maxWt'].forEach(id => {
       document.getElementById(id).addEventListener('input', () => { renderCategoryFolders(); applyFilters(); });
       document.getElementById(id).addEventListener('change', () => { renderCategoryFolders(); applyFilters(); });
     });
-
     document.getElementById('resetBtn').addEventListener('click', () => {
       ['searchInput', 'categoryFilter', 'pricingFilter', 'minWt', 'maxWt'].forEach(id => { document.getElementById(id).value = ''; });
       document.getElementById('hideStoredSelect').value = 'hide';
       renderCategoryFolders(); applyFilters();
     });
-
     document.getElementById('loadMoreBtn').addEventListener('click', () => { renderLimit += 60; renderGrid(); });
 
     (async function initApp() {
       try {
+        const savedWorkerUrl = getWorkerBaseUrl();
+        if (savedWorkerUrl) document.getElementById('workerUrlInput').value = savedWorkerUrl;
         const savedPassKey = localStorage.getItem(STORAGE_ACTIVE_PASSKEY) || '';
         const savedRole = localStorage.getItem(STORAGE_ACTIVE_ROLE) || 'owner';
         activePassKey = savedPassKey;
         isGuestJoin = savedPassKey ? (savedRole === 'guest') : false;
         applyRoleUI();
-
         loadPersistedRoomSelection(activePassKey);
         const savedRecords = await loadRecordsFromDB(activePassKey);
-        if (savedRecords.length > 0) {
-          hydrateRecords(savedRecords, true);
-        } else {
-          renderGrid();
-        }
-
+        if (savedRecords.length > 0) hydrateRecords(savedRecords, true);
+        else renderGrid();
         if (savedPassKey) {
           document.getElementById('syncRoomInput').value = savedPassKey;
           connectPassKeyRoom(savedPassKey, isGuestJoin);
