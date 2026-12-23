@@ -143,6 +143,38 @@
     .btn-scan-ok { background: #15803d; color: #fff; padding: 4px 8px; border-radius: 5px; font-size: 0.75rem; }
     .btn-scan-bad { background: #dc2626; color: #fff; padding: 4px 8px; border-radius: 5px; font-size: 0.75rem; }
 
+    .mgr-scan-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px;
+      padding: 10px 12px; margin-top: 10px;
+    }
+    .mgr-scan-bar input {
+      padding: 8px 10px; border: 2px solid #d97706; border-radius: 6px;
+      font-size: 0.9rem; font-weight: 700; min-width: 260px; background: #fff;
+    }
+    .mgr-scan-pill { font-size: 0.82rem; font-weight: 800; padding: 5px 10px; border-radius: 999px; background: #e0f2fe; color: #075985; }
+    .mgr-scan-pill.armed { background: #dcfce7; color: #166534; }
+    .mgr-scan-pill.warn { background: #fee2e2; color: #991b1b; }
+    .mgr-row-verified { background: #dcfce7 !important; }
+    .mgr-row-mismatch { background: #fee2e2 !important; }
+    .mgr-status-pill {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.74rem; font-weight: 800; text-transform: uppercase;
+    }
+    .mgr-status-pending { background: #f1f5f9; color: #475569; }
+    .mgr-status-verified { background: #15803d; color: #fff; }
+    .mgr-status-mismatch { background: #dc2626; color: #fff; }
+    .mgr-preview-box {
+      display: none; align-items: center; gap: 12px;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 8px;
+      padding: 8px 12px; margin-top: 8px;
+    }
+    .mgr-preview-box.open { display: flex; }
+    .mgr-preview-box img {
+      width: 58px; height: 58px; object-fit: contain; border-radius: 6px;
+      border: 1px solid #cbd5e1; background: #fff;
+    }
+
     .mgr-remark { width: 170px; padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.82rem; }
 
     .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
@@ -245,6 +277,23 @@
         <div class="action-btns">
           <button class="btn btn-export" id="mgrExportBtn">Download Manager Excel + Images</button>
           <button class="btn btn-clear" id="lockManagerBtn">Lock Folder</button>
+        </div>
+      </div>
+
+      <div class="mgr-scan-bar">
+        <button class="btn btn-secondary" id="armScannerBtn">Scanner: Armed (USB/BT)</button>
+        <input type="text" id="mgrScanInput" placeholder="Scan variant / LOT (auto-verifies on Enter)" autocomplete="off" />
+        <button class="btn btn-primary" id="mgrVerifyNowBtn">Check</button>
+        <button class="btn btn-clear" id="mgrResetScanBtn">Reset Scan</button>
+        <span class="mgr-scan-pill" id="mgrScanCounter">Verified: 0 / 0</span>
+        <span class="mgr-scan-pill" id="mgrScanMsg">Ready for USB / Bluetooth scan</span>
+      </div>
+
+      <div class="mgr-preview-box" id="mgrScanPreview">
+        <img id="mgrScanImg" src="" alt="Scanned Design" onerror="this.style.display='none'" />
+        <div style="font-size:0.84rem; line-height:1.4;">
+          <div id="mgrScanTitle" style="font-weight:800; color:#166534;"></div>
+          <div id="mgrScanSub" class="meta"></div>
         </div>
       </div>
 
@@ -385,6 +434,18 @@
         <button class="btn btn-clear" id="cancelPinBtn">Cancel</button>
       </div>
       <div id="pinError" style="color:#b91c1c; font-size:0.82rem; font-weight:700; margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="allMatchedModal">
+    <div class="modal-box">
+      <h3 style="color:#15803d;">Verification Complete</h3>
+      <div id="allMatchedText" class="meta" style="line-height:1.5; margin-bottom:14px; font-weight:700; color:#166534;">
+        all matches successfully
+      </div>
+      <div class="action-btns" style="justify-content:center;">
+        <button class="btn btn-export" id="closeAllMatchedBtn">OK</button>
+      </div>
     </div>
   </div>
 
@@ -730,6 +791,7 @@
         document.getElementById('pinModal').classList.remove('open');
         document.getElementById('managerFolderPanel').classList.add('open');
         renderManagerFolder();
+        setTimeout(() => document.getElementById('mgrScanInput')?.focus(), 60);
       } else {
         document.getElementById('pinError').textContent = 'Invalid PIN.';
       }
@@ -943,8 +1005,102 @@
       persistState(activePassKey); broadcastState(false);
     }
 
+    let scannerArmed = true;
+    let allMatchedNotified = false;
+
+    function updateManagerScanUI() {
+      const chosen = recallRecords.filter(r => storedKeys.has(r.key));
+      const total = chosen.length;
+      const verified = chosen.filter(r => scanStatusMap[r.key] === 'scanned').length;
+      const counterEl = document.getElementById('mgrScanCounter');
+      if (counterEl) {
+        counterEl.textContent = `Verified: ${verified} / ${total}`;
+        counterEl.className = `mgr-scan-pill ${total > 0 && verified === total ? 'armed' : ''}`;
+      }
+      if (total > 0 && verified === total && !allMatchedNotified) {
+        allMatchedNotified = true;
+        document.getElementById('allMatchedText').textContent = `all matches successfully (${verified}/${total} verified)`;
+        document.getElementById('allMatchedModal').classList.add('open');
+      } else if (verified < total) {
+        allMatchedNotified = false;
+      }
+    }
+
+    function setMgrScanMsg(text, mode = '') {
+      const el = document.getElementById('mgrScanMsg');
+      if (!el) return;
+      el.textContent = text;
+      el.className = `mgr-scan-pill ${mode}`;
+    }
+
+    function showScanPreview(rec, ok, rawText) {
+      const box = document.getElementById('mgrScanPreview');
+      const img = document.getElementById('mgrScanImg');
+      const title = document.getElementById('mgrScanTitle');
+      const sub = document.getElementById('mgrScanSub');
+      if (!box) return;
+      box.classList.add('open');
+      if (rec) {
+        img.src = getDesignUrl(rec.itemCode);
+        img.style.display = 'block';
+        title.style.color = ok ? '#15803d' : '#dc2626';
+        title.textContent = ok ? `SCAN VERIFIED: ${rec.itemCode}` : `MISMATCH: ${rec.itemCode}`;
+        sub.textContent = `LOT: ${rec.lot} | Category: ${getCategoryLabel(rec.category)} | Wt: ${rec.unitWt.toFixed(3)} g`;
+      } else {
+        img.style.display = 'none';
+        title.style.color = '#dc2626';
+        title.textContent = `MISMATCH: ${rawText}`;
+        sub.textContent = 'Not found in Store Manager Folder';
+      }
+    }
+
+    function handleHardwareBarcodeScan(rawVal) {
+      const raw = String(rawVal || '').trim();
+      if (!raw) return;
+      if (!managerUnlocked) {
+        setMgrScanMsg('Unlock Store Manager Folder first', 'warn');
+        return;
+      }
+      const chosen = recallRecords.filter(r => storedKeys.has(r.key));
+      if (chosen.length === 0) {
+        setMgrScanMsg('No stored items to verify', 'warn');
+        return;
+      }
+
+      const parts = raw.split(/[|,	\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+      const code = parts[0] || '';
+      const lot = parts[1] || '';
+
+      let match = null;
+      if (code && lot) {
+        match = chosen.find(r => r.itemCode.toUpperCase() === code && r.lot.toUpperCase() === lot);
+      } else {
+        match = chosen.find(r => r.itemCode.toUpperCase() === code || r.lot.toUpperCase() === code);
+      }
+
+      if (match) {
+        scanStatusMap[match.key] = 'scanned';
+        persistState(activePassKey);
+        showScanPreview(match, true, raw);
+        setMgrScanMsg(`Scanned & Verified: ${match.itemCode}`, 'armed');
+        renderManagerFolder();
+        broadcastState(false);
+      } else {
+        const codeOnly = chosen.find(r => r.itemCode.toUpperCase() === code);
+        if (codeOnly) {
+          scanStatusMap[codeOnly.key] = 'mismatch';
+          persistState(activePassKey);
+        }
+        showScanPreview(codeOnly || null, false, raw);
+        setMgrScanMsg(`Mismatch: ${raw}`, 'warn');
+        renderManagerFolder();
+        broadcastState(false);
+      }
+    }
+
     function renderManagerFolder() {
       const container = document.getElementById('managerFolderContent');
+      updateManagerScanUI();
       if (!managerUnlocked) { container.innerHTML = ''; return; }
       const chosen = recallRecords.filter(r => storedKeys.has(r.key));
       if (chosen.length === 0) { container.innerHTML = '<div class="meta" style="margin-top:10px;">No confirmed designs in Store Manager Folder yet.</div>'; return; }
@@ -956,16 +1112,28 @@
         const sumWt = items.reduce((s, x) => s + x.unitWt, 0).toFixed(3);
         return `<div class="mgr-cat-group">
           <div class="mgr-cat-header"><span>Folder: ${getCategoryLabel(c)} (${items.length} designs | Transfer Qty: ${sumQty} | Wt: ${sumWt} g)</span></div>
-          <table class="mgr-table"><thead><tr><th>Item Code</th><th>LOT Number</th><th>7th</th><th>Unit Wt</th><th>Editable Qty</th><th>Manager Remark</th><th>Remove</th></tr></thead><tbody>
+          <table class="mgr-table"><thead><tr><th>Item Code</th><th>LOT Number</th><th>7th</th><th>Unit Wt</th><th>Scan Status</th><th>Editable Qty</th><th>Manager Remark</th><th>Remove</th></tr></thead><tbody>
             ${items.map(it => {
               const ed = managerEdits[it.key] || { qty: it.qty, remark: '' };
-              return `<tr><td><strong>${it.itemCode}</strong></td><td>${it.lot}</td><td>${it.c7 || '-'}</td><td>${it.unitWt.toFixed(3)} g</td>
+              const st = scanStatusMap[it.key] || 'pending';
+              const rowCls = st === 'scanned' ? 'mgr-row-verified' : (st === 'mismatch' ? 'mgr-row-mismatch' : '');
+              const badge = st === 'scanned'
+                ? '<span class="mgr-status-pill mgr-status-verified">Scanned &amp; Verified</span>'
+                : (st === 'mismatch'
+                  ? '<span class="mgr-status-pill mgr-status-mismatch">Mismatch</span>'
+                  : '<span class="mgr-status-pill mgr-status-pending">Pending</span>');
+              return `<tr class="${rowCls}"><td><strong>${it.itemCode}</strong></td><td>${it.lot}</td><td>${it.c7 || '-'}</td><td>${it.unitWt.toFixed(3)} g</td>
+                <td>${badge}</td>
                 <td><input class="mgr-input" type="number" min="0" value="${ed.qty}" onchange="updateManagerEdit('${it.key}','qty',this.value)" /></td>
                 <td><input class="mgr-remark" type="text" value="${(ed.remark || '').replace(/"/g, '&quot;')}" placeholder="Transfer note..." onchange="updateManagerEdit('${it.key}','remark',this.value)" /></td>
                 <td><button class="btn-danger-sm" onclick="removeFromManagerFolder('${it.key}')">Remove</button></td></tr>`;
             }).join('')}
           </tbody></table></div>`;
       }).join('');
+      if (scannerArmed) {
+        const inp = document.getElementById('mgrScanInput');
+        if (inp) setTimeout(() => inp.focus(), 30);
+      }
     }
 
     function updateStoredSummary() {
@@ -1054,6 +1222,45 @@
 
 
 
+
+
+    document.getElementById('armScannerBtn').addEventListener('click', function() {
+      scannerArmed = !scannerArmed;
+      this.textContent = scannerArmed ? 'Scanner: Armed (USB/BT)' : 'Scanner: Paused';
+      const inp = document.getElementById('mgrScanInput');
+      if (scannerArmed) { inp.focus(); setMgrScanMsg('Listening for USB / Bluetooth scan', 'armed'); }
+      else setMgrScanMsg('Scanner paused', '');
+    });
+
+    document.getElementById('mgrScanInput').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleHardwareBarcodeScan(this.value);
+        this.value = '';
+      }
+    });
+
+    document.getElementById('mgrVerifyNowBtn').addEventListener('click', function() {
+      const inp = document.getElementById('mgrScanInput');
+      handleHardwareBarcodeScan(inp.value);
+      inp.value = '';
+      if (scannerArmed) inp.focus();
+    });
+
+    document.getElementById('mgrResetScanBtn').addEventListener('click', function() {
+      if (!managerUnlocked) { alert('Unlock Store Manager Folder first.'); return; }
+      scanStatusMap = {};
+      allMatchedNotified = false;
+      persistState(activePassKey);
+      document.getElementById('mgrScanPreview').classList.remove('open');
+      setMgrScanMsg('Scan status reset', '');
+      renderManagerFolder();
+      broadcastState(false);
+    });
+
+    document.getElementById('closeAllMatchedBtn').addEventListener('click', function() {
+      document.getElementById('allMatchedModal').classList.remove('open');
+    });
 
     document.getElementById('exportExcelBtn').addEventListener('click', async function() { this.disabled = true; await exportStoredWorkbook('Store_Manager_Recall_Stored'); this.disabled = false; });
     document.getElementById('mgrExportBtn').addEventListener('click', async function() { if (!managerUnlocked) return; this.disabled = true; await exportStoredWorkbook('Store_Manager_Folder_Editable'); this.disabled = false; });
